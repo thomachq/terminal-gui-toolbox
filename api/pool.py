@@ -183,17 +183,28 @@ class SessionPool:
     # ------------------------------------------------------------ 开
     def open(self, spec: dict) -> Conn:
         proto = str(spec.get("protocol") or spec.get("proto") or "ssh").lower()
-        if proto not in ("ssh", "local"):
-            raise PoolError("API 目前支持 ssh / local 两种协议")
+        # 与经典版 ConnSpec 一致：6 种协议全支持（R-017 全功能对齐）
+        if proto not in ("ssh", "local", "telnet", "com", "adb", "hdc"):
+            raise PoolError(f"不支持的协议：{proto}（可用：ssh/local/telnet/com/adb/hdc）")
+        defaults = {"ssh": 22, "telnet": 23, "adb": 5555, "hdc": 8710}
         cs = ConnSpec(
             proto=proto,
             host=str(spec.get("host") or "").strip(),
-            port=int(spec.get("port") or (22 if proto == "ssh" else 0) or 0),
+            port=int(spec.get("port") or defaults.get(proto, 0) or 0),
             user=str(spec.get("user") or "").strip(),
             auth=_auth_of(spec),
             key_path=str(spec.get("key_path") or "").strip(),
             password=str(spec.get("password") or ""),
             key_passphrase=str(spec.get("key_passphrase") or ""),
+            # COM / ADB / HDC 参数（经典版同款字段）
+            com_port=str(spec.get("com_port") or "").strip(),
+            baud=int(spec.get("baud") or 115200),
+            databits=int(spec.get("databits") or 8),
+            parity=str(spec.get("parity") or "none"),
+            stopbits=str(spec.get("stopbits") or "1"),
+            flow=str(spec.get("flow") or "none"),
+            device_id=str(spec.get("device_id") or "").strip(),
+            tool_src=str(spec.get("tool_src") or "auto"),
         )
         if proto == "ssh" and not cs.host:
             raise PoolError("缺少 host")

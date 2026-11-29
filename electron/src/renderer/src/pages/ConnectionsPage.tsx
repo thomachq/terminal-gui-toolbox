@@ -9,7 +9,8 @@ type Props = {
 
 const initial = {
   protocol: 'ssh', host: '', port: '22', user: '', auth: 'password',
-  password: '', key_path: '', key_passphrase: ''
+  password: '', key_path: '', key_passphrase: '',
+  com_port: '', baud: '115200', parity: 'none', device_id: ''
 }
 
 export function ConnectionsPage({ sessions, activeId, onActive, onConnect, reload, goTerminal }: Props) {
@@ -24,12 +25,15 @@ export function ConnectionsPage({ sessions, activeId, onActive, onConnect, reloa
   const connect = async () => {
     setErr(''); setBusy(true)
     try {
-      if (f.protocol === 'ssh' && !f.host) throw new Error('请填主机地址')
+      if (f.protocol !== 'local' && f.protocol !== 'com' && !f.host) throw new Error('请填主机地址')
+      if (f.protocol === 'com' && !f.com_port) throw new Error('请填串口名')
       await api.connect({
         protocol: f.protocol, host: f.host,
-        port: Number(f.port || (f.protocol === 'ssh' ? 22 : 0)),
+        port: Number(f.port || ({ ssh: 22, telnet: 23, adb: 5555, hdc: 8710 } as Record<string, number>)[f.protocol] || 0),
         user: f.user, auth: f.auth, password: f.password,
-        key_path: f.key_path, key_passphrase: f.key_passphrase, note: 'Electron 外壳'
+        key_path: f.key_path, key_passphrase: f.key_passphrase,
+        com_port: f.com_port, baud: Number(f.baud || 115200), parity: f.parity || 'none',
+        device_id: f.device_id, note: 'Electron 外壳'
       })
       setF((old) => ({ ...old, password: '', key_passphrase: '' }))
       onConnect(); reload(); goTerminal()
@@ -73,23 +77,38 @@ export function ConnectionsPage({ sessions, activeId, onActive, onConnect, reloa
                 setF((old) => ({ ...old, protocol: p, port: p === 'ssh' ? '22' : '0' }))
               }} className="tt-input mt-1.5 w-full">
                 <option value="ssh">SSH</option><option value="local">本机</option>
+                <option value="telnet">Telnet</option><option value="com">串口 COM</option>
+                <option value="adb">ADB</option><option value="hdc">HDC</option>
               </select>
             </label>
-            {f.protocol === 'ssh' && (<>
+            {f.protocol !== 'local' && (<>
               <div className="grid grid-cols-3 gap-3">
-                {field('host', '主机', 'text', '192.168.3.12')}
-                {field('port', '端口', 'text', '22')}
+                {field('host', f.protocol === 'com' ? '串口（或主机）' : '主机', 'text', '192.168.3.12')}
+                {f.protocol !== 'com' && field('port', '端口', 'text', '22')}
                 {field('user', '用户', 'text', 'root')}
               </div>
-              <label className="block">
-                <span className="text-xs" style={{ color: 'var(--text-dim)' }}>认证</span>
-                <select value={f.auth} onChange={(e) => set('auth', e.target.value)}
-                  className="tt-input mt-1.5 w-full">
-                  <option value="password">密码</option><option value="key">私钥</option>
-                </select>
-              </label>
-              {f.auth === 'password' ? field('password', '密码', 'password')
-                : <>{field('key_path', '私钥路径')}{field('key_passphrase', '私钥口令', 'password')}</>}
+              {(f.protocol === 'adb' || f.protocol === 'hdc') && field('device_id', '设备序列号', 'text', '可留空')}
+              {f.protocol === 'com' && (
+                <div className="grid grid-cols-3 gap-3">
+                  {field('com_port', '串口名', 'text', 'COM3')}
+                  {field('baud', '波特率', 'text', '115200')}
+                  {field('parity', '校验', 'text', 'none')}
+                </div>
+              )}
+              {(f.protocol === 'ssh' || f.protocol === 'telnet') && (
+                <>
+                  <label className="block">
+                    <span className="text-xs" style={{ color: 'var(--text-dim)' }}>认证</span>
+                    <select value={f.auth} onChange={(e) => set('auth', e.target.value)}
+                      className="tt-input mt-1.5 w-full">
+                      <option value="password">密码</option><option value="key">私钥</option>
+                    </select>
+                  </label>
+                  {f.auth === 'password' ? field('password', '密码', 'password')
+                    : <>{field('key_path', '私钥路径')}{field('key_passphrase', '私钥口令', 'password')}</>}
+                </>
+              )}
+              {(f.protocol === 'adb' || f.protocol === 'hdc') && field('password', '密码（可选）', 'password')}
             </>)}
             {err && <div className="rounded-xl px-3 py-2 text-xs"
               style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}

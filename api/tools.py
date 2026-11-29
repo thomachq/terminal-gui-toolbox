@@ -205,6 +205,34 @@ class ToolKit:
                              "provider": str(getattr(cfg, "provider", "") or "")}
             except Exception as e:  # noqa: BLE001
                 return 200, {"configured": False, "error": str(e)[:120]}
+        if name == "ai" and parts[1:2] == ["ask"] and method == "POST":
+            from core.aiops import AIConfig, Assistant
+            cfg = AIConfig(self.data_dir / "ai.json")
+            if not cfg.get_key():
+                raise _Fail(400, "助手未配置模型密钥", "在「智能体接入 → 模型配置」填 Key")
+            q = str(body.get("question") or "").strip()
+            if not q:
+                raise _Fail(400, "问题不能为空")
+            plan = Assistant(cfg).ask(q, device={"session": body.get("session") or ""})
+            return 200, {"answer": plan.get("analysis") or plan.get("text") or str(plan)[:1200],
+                         "usage": plan.get("usage", {})}
+        if name == "ai" and parts[1:2] == ["key"] and method == "POST":
+            # 设置密钥：只写不读，响应里绝不回显
+            from core.aiops import AIConfig
+            cfg = AIConfig(self.data_dir / "ai.json")
+            cfg.set_key(str(body.get("key") or ""))
+            return 200, {"ok": True, "configured": bool(body.get("key"))}
+
+        # MCP 服务器试连并列出工具
+        if name == "mcp" and parts[1:2] == ["try"] and method == "POST":
+            from core.mcp import MCPPool, MCPStore
+            pool = MCPPool(MCPStore(self.data_dir / "mcp.json"))
+            sid = str(body.get("sid") or "")
+            ok, err = pool.start(sid)
+            tools = pool.tools() if ok else []
+            pool.stop_all()
+            return 200, {"ok": ok, "error": err, "tools": tools,
+                         "count": len(tools)}
 
         # 通用实体 CRUD（档案/凭证/脚本/代理/审计）
         if name == "store":

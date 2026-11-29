@@ -15,11 +15,12 @@ from typing import Any
 import crypto_store
 from core.audit import AuditStore
 from core.creds import CredStore
+from core.mcp import MCPStore
 from core.proxies import ProxyStore
 from core.scripts import ScriptStore
 from profiles import ProfileStore
 
-ENTITIES = ("hosts", "creds", "scripts", "proxies", "audit")
+ENTITIES = ("hosts", "creds", "scripts", "proxies", "audit", "mcp", "ai")
 
 # 哪些字段回给前端（口令/密钥**绝不**在 list 里回传）
 PUBLIC_FIELDS: dict[str, tuple[str, ...]] = {
@@ -43,10 +44,14 @@ class StoreBridge:
         self.scripts = ScriptStore(data_dir / "scripts.json")
         self.proxies = ProxyStore(data_dir / "proxies.dat")
         self.audit = AuditStore(data_dir / "logs")
+        self.mcp = MCPStore(data_dir / "mcp.json")
+        self._ai_path = data_dir / "ai.json"
 
     def store(self, entity: str):
         if entity not in ENTITIES:
             raise KeyError(f"未知实体：{entity}（可用：{', '.join(ENTITIES)}）")
+        if entity == "ai":
+            return None          # ai.json 没 store 类，用 AIConfig 直接读写
         return getattr(self, entity)
 
     def list(self, entity: str) -> list[dict]:
@@ -59,6 +64,15 @@ class StoreBridge:
             rows = s.all()
         elif entity == "proxies":
             rows = s.proxies
+        elif entity == "mcp":
+            rows = s.data.get("servers", [])
+        elif entity == "ai":
+            from core.aiops import AIConfig
+            cfg = AIConfig(self._ai_path)
+            d = dict(cfg.data)
+            d.pop("key_enc", None)          # 密钥密文也不回传
+            d["configured"] = bool(d.pop("key", ""))
+            return [d]
         else:
             return s.load()
         keys = PUBLIC_FIELDS.get(entity, ())
@@ -68,7 +82,9 @@ class StoreBridge:
         s = self.store(entity)
         if entity == "audit":
             raise ValueError("审计记录用 list(limit=) 读取，不支持按 id 取")
-        row = (s.get(key) if entity in ("hosts", "creds", "proxies")
+        if entity == "ai":
+            return self.list("ai")[0]
+        row = (s.get(key) if entity in ("hosts", "creds", "proxies", "mcp")
                else s.get(key))
         if row is None:
             raise KeyError(f"找不到 {entity} / {key}")
@@ -78,6 +94,15 @@ class StoreBridge:
     def upsert(self, entity: str, rec: dict) -> dict:
         if entity == "audit":
             raise ValueError("审计记录只读追加，不能改")
+        if entity == "ai":
+            from core.aiops import AIConfig
+            cfg = AIConfig(self._ai_path)
+            for k, v in rec.items():
+                if k in ("key", "key_enc", "configured"):
+                    continue
+                cfg.data[k] = v
+            cfg.save()
+            return {"ok": True, "entity": "ai", "key": "ai"}
         s = self.store(entity)
         # 经典版「口令三态」：secret/password/key_passphrase 留空 = 保留旧值
         key = (rec.get("name") if entity == "hosts" else

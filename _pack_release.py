@@ -315,6 +315,59 @@ def make_portable() -> Path:
     return out
 
 
+# ---------------------------------------------------------------- 3b. Electron 外壳包
+def make_electron() -> Path | None:
+    """Electron 版便携包：`npm run build` 产物 + Python 桥 + electron.exe。
+
+    仓库只放源码，node_modules（461MB）不进包也不进仓库；
+    这里直接拷构建好的 `electron/dist`（含 electron.exe）与 `electron/out`。
+    """
+    src = HERE / "electron"
+    exe = src / "node_modules" / "electron" / "dist" / "electron.exe"
+    out_dir = src / "out"
+    bridge = src / "bridge"
+    if not exe.is_file() or not (out_dir / "main" / "index.js").is_file():
+        print("[skip] Electron 产物不全，先跑 electron 下的 npm run build")
+        return None
+    out = OUT / f"Terminal-GUI-Toolbox-Electron-{VER}-windows-x64.zip"
+    top = f"Terminal-GUI-Toolbox-Electron-{VER}-windows-x64"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        # electron.exe 本体 + 运行时资源（locales/resources 等）
+        exe_dir = exe.parent
+        for p in sorted(exe_dir.rglob("*")):
+            if p.is_file():
+                zf.write(p, f"{top}/runtime/{p.relative_to(exe_dir).as_posix()}")
+        for base, sub in ((out_dir, "out"), (bridge, "bridge")):
+            for p in sorted(base.rglob("*")):
+                if p.is_file() and "__pycache__" not in p.parts:
+                    zf.write(p, f"{top}/{sub}/{p.relative_to(base).as_posix()}")
+        zf.write(src / "package.json", f"{top}/package.json")
+        zf.write(HERE / "assets" / "app.ico", f"{top}/assets/app.ico")
+        # Python 源码（桥要 import core/api/wbtui/profiles/crypto_store）
+        for mod in ("core", "api", "ui", "pages"):
+            for p in sorted((HERE / mod).glob("*.py")):
+                zf.write(p, f"{top}/{mod}/{p.name}")
+        for mod in ("app.py", "wbtui.py", "profiles.py", "crypto_store.py", "atomicio.py"):
+            p = HERE / mod
+            if p.is_file():
+                zf.write(p, f"{top}/{mod}")
+        # 启动器 + 说明
+        launch = ("@echo off\r\n"
+                  "cd /d %~dp0\r\n"
+                  "runtime\\electron.exe .\r\n")
+        zf.writestr(f"{top}/启动 Electron 版.cmd", launch.encode("utf-8"))
+        zf.writestr(f"{top}/使用说明.txt", (
+            f"Terminal GUI Toolbox v{VER} · Electron 外壳（Windows x64）\r\n\r\n"
+            "双击「启动 Electron 版.cmd」。桥会读 D:\\Tools\\Terminal-GUI-Toolbox\\data，"
+            "与经典版共用主机档案/凭证/脚本。\r\n"
+            "如需改数据目录：设置环境变量 TB_DATA_DIR。\r\n"
+            "依赖：本机 Python 3.10+（经典版本身也是 Python 程序，你已具备）；"
+            "启动器会自动探测常见安装路径，也可用 TTB_PYTHON 指定。\r\n"
+            "经典版（Tkinter）功能完整保留，可随时切回。\r\n"
+        ).encode("utf-8"))
+    return out
+
+
 # ---------------------------------------------------------------- 4. github clone
 GH_URL = "git@github.com:thomachq/terminal-gui-toolbox.git"
 
@@ -412,7 +465,7 @@ def main() -> int:
                 # 结果**一个包都不打还返回成功** —— 发版时最难查的那种静默失败。
                 val = args[i + 1] if i + 1 < len(args) else ""
             only = {s.strip() for s in val.split(",") if s.strip()}
-    known = {"kb", "kit", "portable", "github"}
+    known = {"kb", "kit", "portable", "electron", "github"}
     bad = only - known
     if bad:
         print("[error] --only 不认识这些名字：" + ", ".join(sorted(bad))
@@ -434,6 +487,10 @@ def main() -> int:
         made.append(make_kit())
     if not only or "portable" in only:
         made.append(make_portable())
+    if not only or "electron" in only:
+        el = make_electron()
+        if el:
+            made.append(el)
     if not only or "github" in only:
         gh = make_github_clone()
         if gh:

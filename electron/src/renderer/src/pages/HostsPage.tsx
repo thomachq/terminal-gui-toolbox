@@ -52,7 +52,8 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
       await api.connect({
         protocol: row.proto || 'ssh', host: row.host || '', port: Number(row.port || 22),
         user: row.user || '', auth: row.auth || 'password',
-        note: row.name
+        com_port: row.com_port, baud: row.baud, parity: row.parity,
+        device_id: row.device_id, note: row.name
       })
       onConnect(); reloadSessions()
     } catch (e) { setErr(String(e)) } finally { setBusy(false) }

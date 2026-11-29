@@ -19,6 +19,8 @@ import { DockerPage } from './pages/DockerPage'
 import { InspectPage } from './pages/InspectPage'
 import { RoutesPage } from './pages/RoutesPage'
 import { VpnPage } from './pages/VpnPage'
+import { AgentPage } from './pages/AgentPage'
+import { RemoteConfigPage } from './pages/RemoteConfigPage'
 import { LIGHT, DARK, applyTheme } from './theme'
 import { ALL_PAGES } from './components/Sidebar'
 
@@ -106,6 +108,7 @@ export default function App() {
       case 'Docker': return <DockerPage sid={active} />
       case '路由表': return <RoutesPage sid={active} />
       case '隧道服务': return <VpnPage sid={active} />
+      case '智能体接入': return <AgentPage />
       case '数据库': return <InspectPage name="数据库" sid={active} commands={[
         { label: '进程', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis' | grep -v grep", parser: 'db.parse_ps' },
         { label: '监听', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
@@ -127,11 +130,7 @@ export default function App() {
         { label: '账号', cmd: "cat /etc/passwd 2>/dev/null", parser: 'sec.parse_passwd' },
         { label: '登录失败', cmd: "last -n 50 2>/dev/null" }
       ]} />
-      case '远程管理': return <InspectPage name="远程管理" sid={active} commands={[
-        { label: 'sshd 配置', cmd: "cat /etc/ssh/sshd_config 2>/dev/null", parser: 'sec.parse_kv' },
-        { label: 'RDP 状态', cmd: "reg query 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server' 2>/dev/null || echo '非 Windows'" },
-        { label: '远程能力', cmd: "echo 'sshd:'; command -v sshd 2>/dev/null; echo 'xrdp:'; command -v xrdp 2>/dev/null" }
-      ]} />
+      case '远程管理': return <RemoteConfigPage sid={active} />
       default: return <FeaturePage name={page} sid={active} />
     }
   }

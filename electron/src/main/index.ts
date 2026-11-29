@@ -30,7 +30,22 @@ let bridge: ChildProcess | null = null
 let info: BridgeInfo | null = null
 
 function pythonExe(): string {
-  return process.env.TTB_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
+  if (process.env.TTB_PYTHON) return process.env.TTB_PYTHON
+  // 经典版本身就是 Python 程序，用户机器上必有 Python；按常见安装路径探测，
+  // 别只靠 PATH（Windows 上 python 常常不在 PATH 里）。
+  if (process.platform === 'win32') {
+    const candidates = [
+      'C:\\Python314\\python.exe', 'C:\\Python313\\python.exe',
+      'C:\\Python312\\python.exe', 'C:\\Python311\\python.exe',
+      'C:\\Python310\\python.exe',
+      join(process.env.LOCALAPPDATA || '', 'Programs', 'Python', 'Python314', 'python.exe'),
+      join(process.env.LOCALAPPDATA || '', 'Programs', 'Python', 'Python313', 'python.exe'),
+      join(process.env.LOCALAPPDATA || '', 'Programs', 'Python', 'Python312', 'python.exe')
+    ]
+    for (const p of candidates) if (existsSync(p)) return p
+    return 'python'
+  }
+  return 'python3'
 }
 
 function startBridge(): Promise<BridgeInfo> {

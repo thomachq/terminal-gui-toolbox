@@ -16,18 +16,20 @@ export function AssistantDock({ onOpenSettings }: Props) {
     api.aiStatus().then((d) => setReady(!!d.configured)).catch(() => setReady(false))
   }, [])
 
-  const send = () => {
+  const send = async () => {
     if (!input.trim()) return
     const q = input.trim()
-    setMsgs((m) => [...m, { role: 'user', text: q }, {
-      role: 'ai',
-      text: ready === false
-        ? '助手未配置模型密钥。请到「设置中心 → AI 模型」填好 Key 后再对话——经典版共用同一份配置。'
-        : ready === null
-          ? '正在检查内核的 AI 配置…'
-          : '助手与经典版共用内核；完整对话正在接入。你可以先用「脚本库」「计划任务」页执行具体操作。'
-    }])
+    setMsgs((m) => [...m, { role: 'user', text: q },
+      { role: 'ai', text: '思考中…' }])
     setInput('')
+    try {
+      const r = await api.call<{ answer: string }>('POST', '/v1/tools/ai/ask', { question: q })
+      setMsgs((m) => [...m.slice(0, -1), { role: 'ai', text: r.answer }])
+    } catch (e) {
+      setMsgs((m) => [...m.slice(0, -1), {
+        role: 'ai', text: e instanceof Error ? e.message : String(e)
+      }])
+    }
   }
 
   return (
