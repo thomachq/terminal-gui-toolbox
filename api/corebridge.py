@@ -98,6 +98,35 @@ REGISTRY: dict[str, tuple[str, str, bool, str]] = {
     # ---- 模型能力 ----
     "modelsync.clean_caps":  ("modelsync", "clean_caps", False, "规范模型能力"),
     "modelsync.clean_modal": ("modelsync", "clean_modalities", False, "规范模态"),
+    # ---- 文件管理 ----
+    "files.sort_entries":    ("files", "sort_entries", False, "目录条目排序"),
+    "files.winscp_command":  ("files", "winscp_command", False, "生成 WinSCP 命令"),
+    # ---- Docker ----
+    "docker.quick_state":    ("docker", "quick_state", True,  "Docker 快速状态"),
+    # ---- 路由表 ----
+    "routes.backend_for":    ("routes", "backend_for", True,  "识别路由后端"),
+    # ---- Web 服务 ----
+    "web.parse_listeners_detail": ("webstack", "parse_listeners_detail", False, "解析监听详情"),
+    "web.parse_processes_detail": ("webstack", "parse_processes_detail", False, "解析进程详情"),
+    "web.summarize":         ("webstack", "summarize", False, "Web 服务摘要"),
+    "web.expiring":          ("webstack", "expiring", False, "即将过期证书"),
+    "web.parse_nginx_sites": ("webstack", "parse_nginx_sites", False, "解析 nginx 站点"),
+    "web.server_blocks":     ("webstack", "nginx_server_blocks", False, "nginx server 块定位"),
+    # ---- 安全中心 ----
+    "sec.audit_firewall":    ("secscan", "audit_firewall", False, "防火墙体检"),
+    "sec.audit_mac":         ("secscan", "audit_mac", False, "MAC 地址体检"),
+    "sec.parse_passwd":      ("secscan", "parse_passwd", False, "解析 passwd"),
+    "sec.parse_group":       ("secscan", "parse_group_members", False, "解析用户组"),
+    # ---- 远程管理 ----
+    "remote.sshd_read_cmd":  ("remote", "sshd_read_cmd", False, "生成读 sshd 配置命令"),
+    "remote.sshd_plan":      ("remote", "sshd_plan", False, "生成 sshd 修改计划"),
+    "remote.rdp_read_cmd":   ("remote", "rdp_read_cmd", False, "生成读 RDP 配置命令"),
+    "remote.rdp_plan":       ("remote", "rdp_plan", False, "生成 RDP 修改计划"),
+    "remote.probe_cmd":      ("remote", "probe_remote_cmd", False, "生成远程能力探测命令"),
+    # ---- 数据库 ----
+    "db.pg_cmd":             ("dbscan", "pg_cmd", False, "生成 psql 命令"),
+    "db.redis_cmd":          ("dbscan", "redis_cmd", False, "生成 redis-cli 命令"),
+    "db.parse_sqlite":       ("dbscan", "parse_sqlite_files", False, "解析 SQLite 文件列表"),
 }
 
 

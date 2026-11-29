@@ -14,6 +14,11 @@ import { HostsPage } from './pages/HostsPage'
 import { ScriptsPage } from './pages/ScriptsPage'
 import { CronPage } from './pages/CronPage'
 import { EntityPage } from './pages/EntityPage'
+import { FilesPage } from './pages/FilesPage'
+import { DockerPage } from './pages/DockerPage'
+import { InspectPage } from './pages/InspectPage'
+import { RoutesPage } from './pages/RoutesPage'
+import { VpnPage } from './pages/VpnPage'
 import { LIGHT, DARK, applyTheme } from './theme'
 import { ALL_PAGES } from './components/Sidebar'
 
@@ -97,6 +102,36 @@ export default function App() {
           { key: 'host', label: '主机' }, { key: 'port', label: '端口' },
           { key: 'user', label: '用户' }, { key: 'cred_id', label: '凭证 ID' },
           { key: 'parent_id', label: '上级代理' }, { key: 'note', label: '备注' }]} />
+      case '文件管理': return <FilesPage sid={active} />
+      case 'Docker': return <DockerPage sid={active} />
+      case '路由表': return <RoutesPage sid={active} />
+      case '隧道服务': return <VpnPage sid={active} />
+      case '数据库': return <InspectPage name="数据库" sid={active} commands={[
+        { label: '进程', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis' | grep -v grep", parser: 'db.parse_ps' },
+        { label: '监听', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
+        { label: 'SQLite 文件', cmd: "find / -name '*.db' -o -name '*.sqlite' 2>/dev/null | head -50", parser: 'db.parse_sqlite' }
+      ]} />
+      case 'Web 服务': return <InspectPage name="Web 服务" sid={active} commands={[
+        { label: '监听端口', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'web.parse_listeners_detail' },
+        { label: '进程', cmd: "ps aux | grep -iE 'nginx|apache|httpd|caddy' | grep -v grep", parser: 'web.parse_processes_detail' },
+        { label: 'systemd 单元', cmd: "systemctl list-units --type=service --all --no-pager 2>/dev/null | grep -iE 'nginx|apache|caddy'", parser: 'web.parse_systemd' }
+      ]} />
+      case '网络工具': return <InspectPage name="网络工具" sid={active} commands={[
+        { label: '监听服务', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
+        { label: '路由表', cmd: "ip route 2>/dev/null || route -n 2>/dev/null" },
+        { label: '网络接口', cmd: "ip -br addr 2>/dev/null || ifconfig -a 2>/dev/null" }
+      ]} />
+      case '安全中心': return <InspectPage name="安全中心" sid={active} commands={[
+        { label: 'sshd 配置', cmd: "cat /etc/ssh/sshd_config 2>/dev/null", parser: 'sec.parse_kv' },
+        { label: '监听暴露面', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
+        { label: '账号', cmd: "cat /etc/passwd 2>/dev/null", parser: 'sec.parse_passwd' },
+        { label: '登录失败', cmd: "last -n 50 2>/dev/null" }
+      ]} />
+      case '远程管理': return <InspectPage name="远程管理" sid={active} commands={[
+        { label: 'sshd 配置', cmd: "cat /etc/ssh/sshd_config 2>/dev/null", parser: 'sec.parse_kv' },
+        { label: 'RDP 状态', cmd: "reg query 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server' 2>/dev/null || echo '非 Windows'" },
+        { label: '远程能力', cmd: "echo 'sshd:'; command -v sshd 2>/dev/null; echo 'xrdp:'; command -v xrdp 2>/dev/null" }
+      ]} />
       default: return <FeaturePage name={page} sid={active} />
     }
   }

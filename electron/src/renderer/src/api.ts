@@ -42,6 +42,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
+  call: call,
   health: () => call<{ ok: boolean }>('GET', '/v1/health'),
   sessions: () => call<{ sessions: Session[]; count: number }>('GET', '/v1/sessions'),
   hosts: () => call<{ hosts?: unknown[]; count?: number }>('GET', '/v1/hosts'),
