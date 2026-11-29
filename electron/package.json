@@ -1,6 +1,6 @@
 {
   "name": "terminal-toolbox-electron",
-  "version": "1.0.40",
+  "version": "1.0.41",
   "private": true,
   "description": "Terminal GUI Toolbox 的 Electron 外壳（Phase 1：连接页 + 终端页）",
   "main": "./out/main/index.js",
