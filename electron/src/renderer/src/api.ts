@@ -70,6 +70,9 @@ export const api = {
   storeRemove: (entity: string, key: string) =>
     call<{ ok: boolean }>('DELETE', `/v1/tools/store/${entity}?key=${encodeURIComponent(key)}`),
 
+  // AI 配置状态（只读，不回显密钥）
+  aiStatus: () => call<{ configured: boolean; provider?: string }>('GET', '/v1/tools/ai/status'),
+
   // 常用 tools 端点
   sysinfo: (session?: string) =>
     call<Record<string, unknown>>('GET', `/v1/tools/sysinfo${session ? `?session=${session}` : ''}`),

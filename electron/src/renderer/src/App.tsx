@@ -175,7 +175,7 @@ export default function App() {
           <Splitter dir="horizontal" size={assistantW} onSize={setAssistantW}
             min={240} max={560} storageKey="ttb.assistant.width" invert />
           <div style={{ width: assistantW, flexShrink: 0 }} className="h-full">
-            <AssistantDock />
+            <AssistantDock onOpenSettings={() => setPage('智能体接入')} />
           </div>
         </>)}
       </div>

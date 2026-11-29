@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage } from 'electron'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -21,6 +21,9 @@ function findRepoRoot(from: string): string {
 
 const repoRoot = findRepoRoot(here)
 const bridgeScript = join(repoRoot, 'electron', 'bridge', 'api_main.py')
+// 与经典版 ui/icon.py 同一份 ico：任务栏分组、标题栏、窗口图标都用它
+const appIconPath = join(repoRoot, 'assets', 'app.ico')
+const appIcon = existsSync(appIconPath) ? nativeImage.createFromPath(appIconPath) : undefined
 
 type BridgeInfo = { ok: boolean; port: number; token: string; message?: string; error?: string }
 let bridge: ChildProcess | null = null
@@ -85,8 +88,9 @@ function stopBridge(): void {
 async function createWindow(): Promise<void> {
   const win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 960, minHeight: 620,
-    title: 'Terminal GUI Toolbox · Electron',
-    backgroundColor: '#0b0f19',
+    title: 'Terminal GUI Toolbox',
+    icon: appIcon,
+    backgroundColor: '#F5F9FF',
     webPreferences: {
       preload: join(here, '..', 'preload', 'index.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: false
@@ -155,6 +159,8 @@ function installChineseMenu(): void {
 }
 
 app.whenReady().then(() => {
+  // 任务栏归到独立应用组（与经典版 set_app_id 同款），别和别的 Electron 混在一起
+  app.setAppUserModelId('TerminalToolbox.App.1')
   installChineseMenu()
   createWindow().catch((e) => console.error('启动失败', e))
   app.on('activate', () => {

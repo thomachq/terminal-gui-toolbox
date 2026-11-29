@@ -1,19 +1,32 @@
-import { useState } from 'react'
-import { Bot, Send, Sparkles } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Bot, KeyRound, Send, Settings2, Sparkles } from 'lucide-react'
+import { api } from '../api'
 
 type Msg = { role: 'user' | 'ai'; text: string }
 
-export function AssistantDock() {
-  const [msgs, setMsgs] = useState<Msg[]>([
-    { role: 'ai', text: '用户已连上助手，无需硬件设备，简单跟我说想做什么，具体指令。' }
-  ])
+type Props = { onOpenSettings: () => void }
+
+/** 助手面板：与经典版共用 core/aiops；密钥未配置时**照实说**，不伪造对话。 */
+export function AssistantDock({ onOpenSettings }: Props) {
+  const [msgs, setMsgs] = useState<Msg[]>([])
   const [input, setInput] = useState('')
+  const [ready, setReady] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    api.aiStatus().then((d) => setReady(!!d.configured)).catch(() => setReady(false))
+  }, [])
 
   const send = () => {
     if (!input.trim()) return
     const q = input.trim()
-    setMsgs((m) => [...m, { role: 'user', text: q },
-      { role: 'ai', text: '助手与经典版共用 Python 内核；完整对话接入中。你可以在「脚本库」/「计划任务」页执行具体操作。' }])
+    setMsgs((m) => [...m, { role: 'user', text: q }, {
+      role: 'ai',
+      text: ready === false
+        ? '助手未配置模型密钥。请到「设置中心 → AI 模型」填好 Key 后再对话——经典版共用同一份配置。'
+        : ready === null
+          ? '正在检查内核的 AI 配置…'
+          : '助手与经典版共用内核；完整对话正在接入。你可以先用「脚本库」「计划任务」页执行具体操作。'
+    }])
     setInput('')
   }
 
@@ -26,9 +39,26 @@ export function AssistantDock() {
         </div>
         <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>AI 智能运维助手</span>
         <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded"
-          style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>在线</span>
+          style={{ background: ready ? 'var(--ok-soft)' : 'var(--warn-soft)',
+            color: ready ? 'var(--ok)' : 'var(--warn)' }}>
+          {ready === null ? '检查中' : ready ? '在线' : '未配置'}
+        </span>
       </div>
       <div className="flex-1 overflow-auto p-4 space-y-3">
+        {msgs.length === 0 && (
+          <div className="rounded-xl p-4 text-xs leading-relaxed"
+            style={{ background: 'var(--alt)', color: 'var(--text-dim)' }}>
+            用户已连上助手，无需硬件设备，简单跟我说想做什么，具体指令。
+            {ready === false && (
+              <div className="mt-3 flex items-center gap-2" style={{ color: 'var(--warn)' }}>
+                <KeyRound size={13} /> 尚未配置模型密钥
+                <button className="tt-btn tt-btn-ghost !py-1 !px-2 !text-[10px]" onClick={onOpenSettings}>
+                  <Settings2 size={11} /> 去设置
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {msgs.map((m, i) => (
           <div key={i} className="rounded-xl px-3 py-2 text-xs leading-relaxed"
             style={m.role === 'user'
@@ -40,7 +70,7 @@ export function AssistantDock() {
       </div>
       <div className="p-3" style={{ borderTop: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2 mb-2 text-[11px]" style={{ color: 'var(--text-mute)' }}>
-          <Sparkles size={12} /> DeepSeek 官方 · 自动
+          <Sparkles size={12} /> {ready === false ? '未配置' : 'DeepSeek 官方 · 自动'}
         </div>
         <div className="flex gap-2">
           <input value={input} onChange={(e) => setInput(e.target.value)}

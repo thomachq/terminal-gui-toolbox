@@ -195,6 +195,17 @@ class ToolKit:
         if name == "files":
             return self._files(method, parts[1:], qs, body)
 
+        # AI 配置状态（只读，绝不回显密钥）
+        if name == "ai" and parts[1:2] == ["status"] and method == "GET":
+            from core import aiops
+            try:
+                cfg, _raw = aiops.open_config(self.data_dir)
+                key = str(getattr(cfg, "api_key", "") or "")
+                return 200, {"configured": bool(key),
+                             "provider": str(getattr(cfg, "provider", "") or "")}
+            except Exception as e:  # noqa: BLE001
+                return 200, {"configured": False, "error": str(e)[:120]}
+
         # 通用实体 CRUD（档案/凭证/脚本/代理/审计）
         if name == "store":
             return self._store_route(method, parts[1:], qs, body)
