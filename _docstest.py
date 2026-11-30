@@ -163,19 +163,20 @@ with zipfile.ZipFile(PK.OUT / "_addfile_测试.zip", "w") as zf:
 # ---------------------------------------------------------------- 5
 sec("5. 部署清单与预检")
 lst = DP.files("1.0.99")
-chk(len(lst) == 5, "交付清单五项（deb 说明转常驻文档）", str(lst))
+chk(len(lst) == 6, "交付清单六项（Electron 包 v1.0.41 起纳入；deb 说明转常驻文档）", str(lst))
 chk(any("1.0.99" in n for n in lst), "源码包项内联了版本号")
-chk(any(".zip" in n for n in lst) and sum(".zip" in n for n in lst) == 4,
-    "四个 zip 包都在清单里")
+chk(any("-Electron-" in n for n in lst), "Electron 包在清单里")
+chk(any(".zip" in n for n in lst) and sum(".zip" in n for n in lst) == 5,
+    "五个 zip 包都在清单里（portable / Electron / kit / kb / github）")
 chk(not any("deb构建说明" in n for n in lst),
     "清单里不再有版本化的 deb 说明", str(lst))
 
 empty = PK.OUT / "_空目录_预检测试"
 empty.mkdir(exist_ok=True)
 miss = DP.missing("1.0.99", empty)
-chk(len(miss) == 5, "空目录预检报全五项", str(len(miss)))
+chk(len(miss) == 6, "空目录预检报全六项", str(len(miss)))
 miss2 = DP.missing("1.0.99", PK.HERE / "docs")   # 有别的文件但没这些包
-chk(len(miss2) == 5, "错目录预检同样报全（不会因为有文件就放行）")
+chk(len(miss2) == 6, "错目录预检同样报全（不会因为有文件就放行）")
 empty.rmdir()
 
 

@@ -337,11 +337,20 @@ def make_electron() -> Path | None:
         for p in sorted(exe_dir.rglob("*")):
             if p.is_file():
                 zf.write(p, f"{top}/runtime/{p.relative_to(exe_dir).as_posix()}")
-        for base, sub in ((out_dir, "out"), (bridge, "bridge")):
+        # 主进程 findRepoRoot() 按源码结构找 <root>/electron/bridge/api_main.py
+        # 与 <root>/electron/out/renderer，打包必须保留 electron/ 这层，
+        # 否则部署后报「找不到桥脚本」（2026-11-30 实机踩到）。
+        for base, sub in ((out_dir, "electron/out"), (bridge, "electron/bridge")):
             for p in sorted(base.rglob("*")):
                 if p.is_file() and "__pycache__" not in p.parts:
                     zf.write(p, f"{top}/{sub}/{p.relative_to(base).as_posix()}")
-        zf.write(src / "package.json", f"{top}/package.json")
+        # 主进程 __dirname = <root>/electron/out/main，package.json 的 main
+        # 必须指到 electron/out 下，否则 Electron 找不到入口、静默退出 rc=0。
+        import json as _json
+        pkg = _json.loads((src / "package.json").read_text(encoding="utf-8"))
+        pkg["main"] = "./electron/out/main/index.js"
+        zf.writestr(f"{top}/package.json",
+                    _json.dumps(pkg, ensure_ascii=False, indent=2))
         zf.write(HERE / "assets" / "app.ico", f"{top}/assets/app.ico")
         # Python 源码（桥要 import core/api/wbtui/profiles/crypto_store）
         for mod in ("core", "api", "ui", "pages"):

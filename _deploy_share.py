@@ -62,6 +62,7 @@ def ver() -> str:
 def files(v: str) -> list[str]:
     return [
         f"Terminal-GUI-Toolbox-{v}-windows-x64-portable.zip",
+        f"Terminal-GUI-Toolbox-Electron-{v}-windows-x64.zip",  # v1.0.41 起正式发版
         "terminal-gui-toolbox工具包.zip",
         "terminal-gui-toolbox项目知识库.zip",
         f"terminal-gui-toolbox-{v}(github).zip",

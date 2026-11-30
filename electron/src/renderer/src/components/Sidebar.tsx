@@ -42,7 +42,7 @@ export function Sidebar({ page, onPage, sessions, activeLabel, dark, onTheme }: 
         </div>
         <div className="leading-tight min-w-0">
           <div className="text-[11px] font-semibold truncate" style={{ color: 'var(--text)' }}>Terminal Toolbox</div>
-          <div className="text-[9px]" style={{ color: 'var(--brand)' }}>v1.0.40</div>
+          <div className="text-[9px]" style={{ color: 'var(--brand)' }}>v{__APP_VERSION__}</div>
         </div>
       </div>
       <nav className="flex-1 py-2">

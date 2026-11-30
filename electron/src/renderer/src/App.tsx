@@ -52,7 +52,7 @@ export default function App() {
       if ((ALL_PAGES as readonly string[]).includes(action)) {
         setPage(action as Page)
       } else if (action === '关于') {
-        window.alert('Terminal GUI Toolbox v1.0.40\nElectron 外壳 · Python 内核（与经典版共用数据）')
+        window.alert(`Terminal GUI Toolbox v${__APP_VERSION__}\nElectron 外壳 · Python 内核（与经典版共用数据）`)
       }
     })
   }, [])
