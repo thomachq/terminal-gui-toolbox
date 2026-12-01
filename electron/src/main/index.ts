@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import nodeFs, { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain, Menu, nativeImage } from 'electron'
@@ -113,23 +113,45 @@ async function createWindow(): Promise<void> {
   })
   const boot = await startBridge()
   info = boot
+  // 标记当前界面为 Electron；页面由渲染进程读 ttb:ui-state 后恢复
+  const prev = readUiState()
+  writeUiState('electron', prev.ui === 'classic' ? prev.page : '')
   win.loadFile(join(here, '..', 'renderer', 'index.html'))
   if (process.env.TTB_DEV === '1') win.webContents.openDevTools()
 }
 
 ipcMain.handle('ttb:config', () => info)
 
-ipcMain.handle('ttb:open-classic', () => {
-  // Phase 1 只移植了连接页 + 终端页；其余功能在 Tkinter 版**一行没删**，
-  // 给用户一个明确的回去入口，别让他以为功能丢了。
+// 与经典版共用的窗口状态：切换时只保留一个窗口，但把「当前页 / 当前界面」落盘，
+// 另一边启动后据此恢复。数据目录与桥一致：D:\Tools\Terminal-GUI-Toolbox\data。
+const DATA_DIR = process.env.TTB_DATA_DIR || 'D:\\Tools\\Terminal-GUI-Toolbox\\data'
+const UI_STATE = join(DATA_DIR, 'ui_state.json')
+
+function writeUiState(ui: 'electron' | 'classic', page?: string): void {
+  try {
+    nodeFs.mkdirSync(DATA_DIR, { recursive: true })
+    nodeFs.writeFileSync(UI_STATE, JSON.stringify({ ui, page: page || '', ts: Date.now() }))
+  } catch (e) { console.error('写 ui_state 失败', e) }
+}
+
+function readUiState(): { ui?: string; page?: string } {
+  try { return JSON.parse(nodeFs.readFileSync(UI_STATE, 'utf-8')) }
+  catch { return {} }
+}
+
+ipcMain.handle('ttb:ui-state', () => readUiState())
+ipcMain.handle('ttb:open-classic', (_e, page?: string) => {
   const candidates = [
     join(repoRoot, 'TerminalToolbox.exe'),
     'D:\\Tools\\Terminal-GUI-Toolbox\\TerminalToolbox.exe'
   ]
   const exe = candidates.find((p) => existsSync(p))
   if (!exe) return { ok: false, error: '找不到经典版 TerminalToolbox.exe' }
+  // 先落状态，再启动经典版，最后退出自己 —— 任何时刻只有一个窗口。
+  writeUiState('classic', page)
   const child = spawn(exe, [], { detached: true, stdio: 'ignore' })
   child.unref()
+  setTimeout(() => app.exit(0), 400)
   return { ok: true }
 })
 

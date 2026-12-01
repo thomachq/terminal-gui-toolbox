@@ -101,6 +101,16 @@ TOOLS = [
      "desc": "改名/移动 {path, to}"},
     {"m": "GET", "path": "/v1/tools/store/<entity>",
      "desc": "档案/凭证/脚本/代理/审计的通用 CRUD（?key=）"},
+    {"m": "GET", "path": "/v1/tools/ai/overview",
+     "desc": "模型服务：供应商列表 + 模型档案 + 当前模型（密钥永不回显）"},
+    {"m": "POST", "path": "/v1/tools/ai/model",
+     "desc": "新增/编辑模型；/model/active 设为当前；DELETE ?id= 删除"},
+    {"m": "POST", "path": "/v1/tools/ai/provider",
+     "desc": "供应商 CRUD；/provider/endpoint 备用端点；DELETE ?id= 删除"},
+    {"m": "GET", "path": "/v1/tools/api/status",
+     "desc": "智能体接入：本地 API 运行状态 / 地址 / 令牌掩码 / 连接池 / 端点"},
+    {"m": "POST", "path": "/v1/tools/api/token/rotate",
+     "desc": "重置 API 令牌（旧令牌立即失效）"},
     {"m": "GET", "path": "/v1/tools/core/catalog",
      "desc": "core 函数白名单清单（Electron 全功能迁移适配层）"},
     {"m": "POST", "path": "/v1/tools/core",
@@ -195,33 +205,70 @@ class ToolKit:
         if name == "files":
             return self._files(method, parts[1:], qs, body)
 
-        # AI 配置状态（只读，绝不回显密钥）
+        # AI 模型/供应商管理（overview/model/provider CRUD）
+        if name == "ai" and parts[1:2] not in (["status"], ["ask"], ["key"]):
+            return self._ai_route(method, parts[1:], qs, body)
+
+        # AI 配置状态（只读，绝不回显密钥；走真实 AIConfig，不再用失效的 open_config）
         if name == "ai" and parts[1:2] == ["status"] and method == "GET":
-            from core import aiops
+            from core.aiops import AIConfig
             try:
-                cfg, _raw = aiops.open_config(self.data_dir)
-                key = str(getattr(cfg, "api_key", "") or "")
-                return 200, {"configured": bool(key),
-                             "provider": str(getattr(cfg, "provider", "") or "")}
+                cfg = AIConfig(self.data_dir / "ai.json")
+                cur = cfg.current()
+                return 200, {"configured": bool(cfg.get_key()),
+                             "provider": str(cfg.provider or ""),
+                             "model": str(cur.get("name") or cur.get("model") or ""),
+                             "model_id": str(cur.get("id") or ""),
+                             "thinking_levels": cfg.thinking_levels(),
+                             "thinking": cfg.thinking()}
             except Exception as e:  # noqa: BLE001
                 return 200, {"configured": False, "error": str(e)[:120]}
         if name == "ai" and parts[1:2] == ["ask"] and method == "POST":
             from core.aiops import AIConfig, Assistant
             cfg = AIConfig(self.data_dir / "ai.json")
             if not cfg.get_key():
-                raise _Fail(400, "助手未配置模型密钥", "在「智能体接入 → 模型配置」填 Key")
+                raise _Fail(400, "助手未配置模型密钥", "在「智能体接入 → 模型服务」选一条带 Key 的模型并设为当前")
             q = str(body.get("question") or "").strip()
             if not q:
                 raise _Fail(400, "问题不能为空")
-            plan = Assistant(cfg).ask(q, device={"session": body.get("session") or ""})
+            asst = Assistant(cfg)
+            # 前端维护的会话历史（[{role,content}]）喂回 core，保持同一会话上下文
+            recent = body.get("recent") or []
+            plan = asst.ask(q, device={"session": body.get("session") or ""},
+                            recent=[str(x.get("content") or "") for x in recent
+                                    if isinstance(x, dict)][-8:])
             return 200, {"answer": plan.get("analysis") or plan.get("text") or str(plan)[:1200],
-                         "usage": plan.get("usage", {})}
+                         "usage": plan.get("usage", {}),
+                         "commands": plan.get("commands") or [],
+                         "done": bool(plan.get("done")),
+                         "tokens": asst.tokens}
         if name == "ai" and parts[1:2] == ["key"] and method == "POST":
             # 设置密钥：只写不读，响应里绝不回显
             from core.aiops import AIConfig
             cfg = AIConfig(self.data_dir / "ai.json")
             cfg.set_key(str(body.get("key") or ""))
             return 200, {"ok": True, "configured": bool(body.get("key"))}
+
+        # 智能体接入：API 服务状态（桥自身就是那个对外 API，端口/令牌见 config）
+        if name == "api" and method == "GET" and parts[1:2] == ["status"]:
+            from api.server import API_VERSION, ApiConfig
+            cfg = ApiConfig(self.data_dir / "api.json")
+            tok = cfg.token()
+            sessions = self.pool.list() if self.pool else []
+            return 200, {"running": True, "version": API_VERSION,
+                         "host": str(cfg.data.get("host") or "127.0.0.1"),
+                         "port": int(cfg.data.get("port") or 0),
+                         "url": f"http://{cfg.data.get('host') or '127.0.0.1'}:{cfg.data.get('port')}",
+                         "token_masked": (tok[:4] + "****" + tok[-4:]) if tok else "",
+                         "keepalive": int(cfg.data.get("keepalive") or 0),
+                         "idle_ttl": int(cfg.data.get("idle_ttl") or 0),
+                         "sessions": len(sessions), "requests": getattr(self, "_requests", 0),
+                         "endpoints": TOOLS}
+        if name == "api" and method == "POST" and parts[1:2] == ["token", "rotate"]:
+            from api.server import ApiConfig
+            cfg = ApiConfig(self.data_dir / "api.json")
+            cfg.rotate()
+            return 200, {"ok": True, "token": cfg.token()}  # 只在重置这一刻回传一次新令牌
 
         # MCP 服务器试连并列出工具
         if name == "mcp" and parts[1:2] == ["try"] and method == "POST":
@@ -281,6 +328,132 @@ class ToolKit:
             raise _Fail(404, str(e))
         except (ValueError, TypeError) as e:
             raise _Fail(400, str(e))
+
+    def _ai_route(self, method, rest, qs, body):
+        """AI 模型/供应商管理：复用 AIConfig，密钥只写不回显。
+
+        为 Electron「智能体接入」页提供与旧版 model_page 一致的数据与动作。
+        任何响应都不含 key / key_enc —— 只回 configured 布尔值。
+        """
+        from core.aiops import AIConfig, PROVIDERS
+        cfg = AIConfig(self.data_dir / "ai.json")
+        sub = rest[0] if rest else "overview"
+        presets = [{"pid": k, "label": str(v.get("label") or k),
+                    "kind": str(v.get("kind") or "openai"),
+                    "base": str(v.get("base") or ""),
+                    "need_key": bool(v.get("need_key")),
+                    "hint": str(v.get("hint") or "")}
+                   for k, v in PROVIDERS.items()]
+
+        def pub(m: dict) -> dict:
+            """模型行去掉密钥、补状态文案（对齐旧版 MODEL_COLS 的「状态」列）。"""
+            r = {k: v for k, v in m.items() if k not in ("key_enc", "key")}
+            has_key = bool(str(m.get("key_enc") or "").strip())
+            provider = str(m.get("provider") or "")
+            if not has_key and provider != "dsh" and provider != "ollama" \
+                    and provider != "lmstudio":
+                r["state"] = "缺 Key"
+            else:
+                r["state"] = "就绪"
+            return r
+
+        if sub == "overview" and method == "GET":
+            providers = []
+            for p in cfg.provider_list():
+                row = {k: v for k, v in p.items() if k not in ("key_enc", "key")}
+                row["configured"] = bool(str(p.get("key_enc") or "").strip())
+                row["models"] = len(cfg.provider_models(str(p.get("pid") or "")))
+                providers.append(row)
+            models = [pub(m) for m in cfg.models()]
+            return 200, {"providers": providers, "models": models,
+                         "current": cfg.current_id(),
+                         "current_name": str(cfg.current().get("name") or ""),
+                         "provider_presets": presets}
+
+        if sub == "model" and method == "POST":
+            act = rest[1] if len(rest) > 1 else "upsert"
+            if act == "active":
+                mid = str(body.get("id") or "")
+                return (200, {"ok": True}) if cfg.set_active(mid) \
+                    else (_Fail(404, "没找到这个模型"),)
+            rec = dict(body)
+            rec.pop("key", None); rec.pop("key_enc", None)
+            return 200, {"ok": True, "model": pub(cfg.upsert_model(rec))}
+
+        if sub == "model" and method == "DELETE":
+            mid = _q(qs, "id") or str(body.get("id") or "")
+            ok, msg = cfg.remove_model(mid)
+            return (200, {"ok": True}) if ok else (400, {"ok": False, "error": msg})
+
+        if sub == "provider" and method == "POST":
+            act = rest[1] if len(rest) > 1 else "set"
+            pid = str(body.get("pid") or "")
+            if act == "add":
+                new = cfg.add_provider(str(body.get("name") or "新供应商"),
+                                       str(body.get("kind") or "openai"),
+                                       str(body.get("base") or ""),
+                                       str(body.get("key") or ""))
+                return 200, {"ok": True, "pid": new}
+            if act == "set":
+                kw = {}
+                for k in ("base", "name", "kind"):
+                    if k in body: kw[k] = body[k]
+                if "enabled" in body: kw["enabled"] = bool(body["enabled"])
+                # key 留空表示不修改（与旧版一致）
+                if str(body.get("key") or "").strip(): kw["key"] = body["key"]
+                cfg.set_provider(pid, **kw)
+                return 200, {"ok": True}
+            if act == "endpoint":
+                op = str(body.get("op") or "add")
+                url = str(body.get("url") or "")
+                if op == "add": cfg.add_endpoint(pid, url)
+                elif op == "remove": cfg.remove_endpoint(pid, url)
+                elif op == "use": cfg.use_endpoint(pid, url)
+                else: raise _Fail(400, f"未知端点操作：{op}")
+                return 200, {"ok": True}
+            raise _Fail(404, f"未知供应商操作：{act}")
+
+        if sub == "provider" and method == "DELETE":
+            pid = _q(qs, "id") or str(body.get("id") or "")
+            n = cfg.remove_provider(pid)
+            return 200, {"ok": True, "removed_models": n}
+
+        # 历史会话：与经典版共用 data/agent_sessions（CodeBuddy 式历史对话）
+        if sub == "sessions":
+            from core.aisession import Store as SessionStore
+            store = SessionStore(self.data_dir)
+            if method == "GET":
+                rows = []
+                for s in store.all():
+                    rows.append({"id": s.id, "title": s.title,
+                                 "created": s.created, "updated": s.updated,
+                                 "tokens": s.tokens,
+                                 "digest": s.digest(),
+                                 "transcript": [{"role": str(x.get("role") or ""),
+                                                 "text": str(x.get("text") or "")}
+                                                for x in s.transcript][-40:]})
+                return 200, {"sessions": rows, "count": len(rows)}
+            if method == "POST":
+                from core.aisession import Session
+                sid = str(body.get("id") or "")
+                s = store.load(sid) or Session(sid=str(body.get("new_id") or "") or sid)
+                s.title = str(body.get("title") or s.title)
+                s.auto_title(s.title) if body.get("auto_title") else None
+                if "transcript" in body:
+                    # 全量覆盖（前端持有完整消息链）；say() 是追加语义，不能用于同步
+                    s.transcript = [{"role": str(x.get("role") or "user"),
+                                     "text": str(x.get("text") or "")}
+                                    for x in (body.get("transcript") or [])
+                                    if isinstance(x, dict)][-40:]
+                    s.updated = __import__("time").time()
+                s.tokens = int(body.get("tokens") or s.tokens)
+                store.save(s)
+                return 200, {"ok": True, "id": s.id}
+            if method == "DELETE":
+                sid = _q(qs, "id") or str(body.get("id") or "")
+                return 200, {"ok": store.delete(sid)}
+
+        raise _Fail(404, f"AI 不支持 {method} /{'/'.join(rest)}")
 
     # ------------------------------------------------------------ 连接
     def _conn(self, qs: dict, body: dict | None = None):

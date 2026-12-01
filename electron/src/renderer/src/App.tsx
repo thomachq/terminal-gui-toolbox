@@ -20,6 +20,7 @@ import { InspectPage } from './pages/InspectPage'
 import { RoutesPage } from './pages/RoutesPage'
 import { VpnPage } from './pages/VpnPage'
 import { AgentPage } from './pages/AgentPage'
+import { ModelsPage } from './pages/ModelsPage'
 import { RemoteConfigPage } from './pages/RemoteConfigPage'
 import { LIGHT, DARK, applyTheme } from './theme'
 import { ALL_PAGES } from './components/Sidebar'
@@ -34,7 +35,7 @@ export default function App() {
   const [assistantOpen, setAssistantOpen] = useState(true)
   const [logCollapsed, setLogCollapsed] = useState(true)
   const [sidebarW, setSidebarW] = useState(132)
-  const [assistantW, setAssistantW] = useState(300)
+  const [assistantW, setAssistantW] = useState(380)
   const [logH, setLogH] = useState(176)
 
   const toggleTheme = () => {
@@ -45,6 +46,12 @@ export default function App() {
   useEffect(() => {
     const d = localStorage.getItem('ttb-theme') === 'dark'
     setDark(d); applyTheme(d ? DARK : LIGHT)
+  }, [])
+  // 从经典版切回时恢复上次所在页（切换只保留一个窗口，但状态不丢）
+  useEffect(() => {
+    window.ttb.uiState?.().then((s) => {
+      if (s?.page && (ALL_PAGES as readonly string[]).includes(s.page)) setPage(s.page as Page)
+    }).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -109,6 +116,7 @@ export default function App() {
       case '路由表': return <RoutesPage sid={active} />
       case '隧道服务': return <VpnPage sid={active} />
       case '智能体接入': return <AgentPage />
+      case '模型设置': return <ModelsPage />
       case '数据库': return <InspectPage name="数据库" sid={active} commands={[
         { label: '进程', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis' | grep -v grep", parser: 'db.parse_ps' },
         { label: '监听', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
@@ -152,7 +160,8 @@ export default function App() {
   return (
     <div className="h-screen flex flex-col" style={{ background: 'var(--page)' }}>
       <TopBar sessions={sessions} active={active} onActive={setActive}
-        assistantOpen={assistantOpen} onAssistant={() => setAssistantOpen(!assistantOpen)} />
+        assistantOpen={assistantOpen} onAssistant={() => setAssistantOpen(!assistantOpen)}
+        onSettings={() => setPage('模型设置')} />
       <div className="flex-1 min-h-0 flex">
         <div style={{ width: sidebarW, flexShrink: 0 }} className="h-full">
           <Sidebar page={page} onPage={setPage} sessions={sessions.length}
@@ -172,9 +181,9 @@ export default function App() {
         </div>
         {assistantOpen && (<>
           <Splitter dir="horizontal" size={assistantW} onSize={setAssistantW}
-            min={240} max={560} storageKey="ttb.assistant.width" invert />
+            min={320} max={560} storageKey="ttb.assistant.width.v2" invert />
           <div style={{ width: assistantW, flexShrink: 0 }} className="h-full">
-            <AssistantDock onOpenSettings={() => setPage('智能体接入')} />
+            <AssistantDock onOpenSettings={() => setPage('模型设置')} />
           </div>
         </>)}
       </div>

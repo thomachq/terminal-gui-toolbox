@@ -11,7 +11,8 @@ declare global {
   interface Window {
     ttb: {
       config: () => Promise<Config>
-      openClassic: () => Promise<{ ok: boolean; error?: string }>
+      openClassic: (page?: string) => Promise<{ ok: boolean; error?: string }>
+      uiState: () => Promise<{ ui?: string; page?: string }>
       onMenu: (fn: (action: string) => void) => void
     }
   }
@@ -71,7 +72,43 @@ export const api = {
     call<{ ok: boolean }>('DELETE', `/v1/tools/store/${entity}?key=${encodeURIComponent(key)}`),
 
   // AI 配置状态（只读，不回显密钥）
-  aiStatus: () => call<{ configured: boolean; provider?: string }>('GET', '/v1/tools/ai/status'),
+  aiStatus: () => call<{ configured: boolean; provider?: string; model?: string;
+                         model_id?: string; thinking_levels?: string[]; thinking?: string;
+                         error?: string }>('GET', '/v1/tools/ai/status'),
+
+  // 模型服务（对齐旧版 model_page / Cherry Craft 模型服务，仅 LLM）
+  aiOverview: () => call<{
+    providers: { pid: string; name: string; base: string; enabled: boolean;
+                 configured: boolean; models: number; builtin: boolean;
+                 endpoints: string[]; kind: string }[]
+    models: Record<string, unknown> & { id: string; name: string; provider: string;
+                                        model: string; group: string; state: string }[]
+    current: string
+    current_name: string
+    provider_presets: { pid: string; label: string; base: string;
+                        need_key: boolean; hint: string }[]
+  }>('GET', '/v1/tools/ai/overview'),
+  aiModelSave: (rec: Record<string, unknown>) =>
+    call<{ ok: boolean }>('POST', '/v1/tools/ai/model', rec),
+  aiModelActive: (id: string) =>
+    call<{ ok: boolean }>('POST', '/v1/tools/ai/model/active', { id }),
+  aiModelRemove: (id: string) =>
+    call<{ ok: boolean; error?: string }>('DELETE', `/v1/tools/ai/model?id=${encodeURIComponent(id)}`),
+  aiProviderSave: (rec: Record<string, unknown>) =>
+    call<{ ok: boolean }>('POST', '/v1/tools/ai/provider', rec),
+  aiProviderAdd: (rec: Record<string, unknown>) =>
+    call<{ ok: boolean; pid: string }>('POST', '/v1/tools/ai/provider/add', rec),
+  aiProviderRemove: (pid: string) =>
+    call<{ ok: boolean }>('DELETE', `/v1/tools/ai/provider?id=${encodeURIComponent(pid)}`),
+  aiEndpoint: (pid: string, op: string, url: string) =>
+    call<{ ok: boolean }>('POST', '/v1/tools/ai/provider/endpoint', { pid, op, url }),
+  aiSessions: () => call<{ sessions: { id: string; title: string; created: number; updated: number;
+    tokens: number; digest: string;
+    transcript: { role: string; text: string }[] }[]; count: number }>('GET', '/v1/tools/ai/sessions'),
+  aiSessionSave: (rec: Record<string, unknown>) =>
+    call<{ ok: boolean; id: string }>('POST', '/v1/tools/ai/sessions', rec),
+  aiSessionRemove: (id: string) =>
+    call<{ ok: boolean }>('DELETE', `/v1/tools/ai/sessions?id=${encodeURIComponent(id)}`),
 
   // 常用 tools 端点
   sysinfo: (session?: string) =>

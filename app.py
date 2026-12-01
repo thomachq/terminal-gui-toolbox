@@ -49,6 +49,7 @@ from core import serialport as serial_core
 from core import scripts as scripts_core
 from core import redact
 from core import singleinstance
+from core import uiswitch
 from core import winstate
 from core.detect import DeviceInfo, capabilities, detect, dialect_for
 from core.metrics import (Sampler, human_bytes, human_gb, human_rate,
@@ -454,6 +455,11 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
                                           variant="ghost", font=U.FONT_S,
                                           height=28, padx=12)
         self.btn_settings.pack(side="right", padx=(U.px(8), 0))
+        # 与 Electron 侧「经典版」对称：切到新版界面（互斥单窗口，状态共用）
+        self.btn_electron = U.RoundButton(right, "新版界面", self.open_electron,
+                                          variant="ghost", font=U.FONT_S,
+                                          height=28, padx=12)
+        self.btn_electron.pack(side="right", padx=(U.px(8), 0))
         # 紧挨「终端」右边：助手是常驻的，不该占一个选项卡
         self.btn_ai_dock = U.RoundButton(right, "智能运维助手", self.ai_dock_toggle,
                                          variant="primary", font=U.FONT_S,
@@ -1611,6 +1617,22 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
         U.toggle_theme()
         self.configure(bg=U.T.page)
         self.status.paint_all()
+
+    def open_electron(self):
+        """切到 Electron 版：落状态 → 起新版 → 退出自己（任何时刻只有一个窗口）。
+
+        当前页与助手会话都写到 data/ 共用文件，新版启动后据此恢复。
+        """
+        page = str(getattr(self.nav, "current", "") or "")
+        ok, err = uiswitch.switch_to_electron(page)
+        if not ok:
+            self.toast(f"切换失败：{err}", "err")
+            return
+        try:
+            singleinstance.release(singleinstance.key_from_argv(sys.argv))
+        except Exception:  # noqa: BLE001
+            pass
+        self.after(300, self.destroy)
 
     # ============================================================ 线程与队列
     def post(self, fn, *a):
@@ -5187,6 +5209,11 @@ def main():
     if "--dark" in sys.argv:
         U.T = U.DARK
     app = ToolboxApp()
+    # 界面切换：标记当前为经典版；若上次从 Electron 切回，恢复当时的页面
+    _prev_ui = uiswitch.read()
+    uiswitch.write("classic", _prev_ui.get("page", "") if _prev_ui.get("ui") == "electron" else "")
+    if _prev_ui.get("ui") == "electron" and _prev_ui.get("page") in app._pages:
+        app.after(200, lambda p=_prev_ui["page"]: app.nav.select(p))
     if "--page" in sys.argv:
         i = sys.argv.index("--page")
         if i + 1 < len(sys.argv):

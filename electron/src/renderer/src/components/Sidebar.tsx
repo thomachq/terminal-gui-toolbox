@@ -7,7 +7,7 @@ import {
 export const ALL_PAGES = [
   '连接', '终端', '主机管理', '代理池', '凭证管理', '脚本库', '网络工具',
   '远程管理', '系统信息', '文件管理', '路由表', '安全中心', 'Docker',
-  'Web 服务', '数据库', '计划任务', '隧道服务', '智能体接入'
+  'Web 服务', '数据库', '计划任务', '隧道服务', '智能体接入', '模型设置'
 ] as const
 export type Page = typeof ALL_PAGES[number]
 
@@ -17,14 +17,15 @@ const ICONS: Record<Page, typeof Cable> = {
   '网络工具': Wrench, '远程管理': Globe2, '系统信息': SlidersHorizontal,
   '文件管理': FileText, '路由表': ListOrdered, '安全中心': ShieldCheck,
   'Docker': Cloud, 'Web 服务': Globe2, '数据库': Database,
-  '计划任务': ScrollText, '隧道服务': Anchor, '智能体接入': Bot
+  '计划任务': ScrollText, '隧道服务': Anchor, '智能体接入': Bot,
+  '模型设置': Bot
 }
 
 const GROUPS: { title: string; pages: Page[] }[] = [
   { title: '工作台', pages: ['连接', '终端'] },
   { title: '主机资源', pages: ['主机管理', '代理池', '凭证管理', '脚本库'] },
   { title: '远程工具', pages: ['远程管理', '系统信息', '文件管理', '路由表'] },
-  { title: '系统管理', pages: ['安全中心', 'Docker', 'Web 服务', '数据库', '计划任务', '隧道服务', '智能体接入'] }
+  { title: '系统管理', pages: ['安全中心', 'Docker', 'Web 服务', '数据库', '计划任务', '隧道服务', '智能体接入', '模型设置'] }
 ]
 
 type Props = {
@@ -76,7 +77,7 @@ export function Sidebar({ page, onPage, sessions, activeLabel, dark, onTheme }: 
           <button onClick={onTheme} className="tt-btn tt-btn-ghost flex-1 !py-1 !px-1 !text-[10px]">
             {dark ? <Sun size={11} /> : <Moon size={11} />} {dark ? '浅色' : '深色'}
           </button>
-          <button onClick={() => window.ttb.openClassic().catch(() => {})}
+          <button onClick={() => window.ttb.openClassic(page).catch(() => {})}
             className="tt-btn tt-btn-ghost flex-1 !py-1 !px-1 !text-[10px]">经典版</button>
         </div>
       </div>

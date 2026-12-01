@@ -3,10 +3,10 @@ import type { Session } from '../api'
 
 type Props = {
   sessions: Session[]; active: string; onActive: (id: string) => void
-  assistantOpen: boolean; onAssistant: () => void
+  assistantOpen: boolean; onAssistant: () => void; onSettings: () => void
 }
 
-export function TopBar({ sessions, active, onActive, assistantOpen, onAssistant }: Props) {
+export function TopBar({ sessions, active, onActive, assistantOpen, onAssistant, onSettings }: Props) {
   const cur = sessions.find((s) => s.id === active)
   return (
     <div className="shrink-0 px-5 py-3"
@@ -34,7 +34,7 @@ export function TopBar({ sessions, active, onActive, assistantOpen, onAssistant 
             {assistantOpen ? <PanelRightClose size={13} /> : <PanelRightOpen size={13} />}
             {assistantOpen ? '收起助手' : '展开助手'}
           </button>
-          <button className="tt-btn tt-btn-ghost !py-1.5 !text-xs"><Settings2 size={13} /> 设置</button>
+          <button className="tt-btn tt-btn-ghost !py-1.5 !text-xs" onClick={onSettings}><Settings2 size={13} /> 设置</button>
         </div>
       </div>
 
