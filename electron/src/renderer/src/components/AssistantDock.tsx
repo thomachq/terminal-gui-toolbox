@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Bot, ChevronDown, Clock3, Copy, History, MoreHorizontal, Plus,
-  RotateCcw, Send, Settings2, X
+  Bot, ChevronDown, Clock3, Copy, History, MoreHorizontal, Plus, PlugZap,
+  RotateCcw, Search, Send, Settings2, X
 } from 'lucide-react'
 import { api } from '../api'
 import { ModelsPage } from '../pages/ModelsPage'
@@ -43,6 +43,8 @@ export function AssistantDock({ onClose }: Props) {
   const [activeId, setActiveId] = useState('')
   const [view, setView] = useState<'chat' | 'history'>('chat')
   const [showModels, setShowModels] = useState(false)
+  const [modelPicker, setModelPicker] = useState(false)
+  const [modelSearch, setModelSearch] = useState('')
   const [histSearch, setHistSearch] = useState('')
   const [histMode, setHistMode] = useState<'title' | 'question'>('title')
   const [input, setInput] = useState('')
@@ -159,36 +161,83 @@ export function AssistantDock({ onClose }: Props) {
 
   return (
     <aside className="w-full h-full flex flex-col" style={{ background: 'var(--card)', borderLeft: '1px solid var(--border)' }}>
-      {/* 头部：完全对齐旧版 */}
-      <div className="flex items-center gap-2 px-3 py-2.5 shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
-        <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{ background: 'var(--brand)' }}>
-          <Bot size={14} className="text-white" />
-        </div>
-        <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>AI 智能运维助手</span>
-        <span className="text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1"
-          style={{ background: ready?.configured ? 'var(--ok-soft)' : 'var(--warn-soft)',
-            color: ready?.configured ? 'var(--ok)' : 'var(--warn)' }}>
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />
-          {ready === null ? '检查中' : ready.configured ? '就绪' : '缺 Key'}
-        </span>
-        <div className="ml-auto flex items-center gap-1" style={{ color: 'var(--text-mute)' }}>
-          <button className="tt-btn tt-btn-ghost !px-1 !py-1" title="历史会话" onClick={() => setView(view === 'history' ? 'chat' : 'history')}><Clock3 size={14} /></button>
-          <div className="relative">
-            <button className="tt-btn tt-btn-ghost !px-1 !py-1" title="更多" onClick={() => setMore(!more)}><MoreHorizontal size={15} /></button>
-            {more && (
-              <div className="absolute right-0 top-7 z-20 w-40 rounded-lg p-1 text-xs shadow-lg"
-                style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
-                {[['助手设置', () => setShowModels(true)], ['新建会话', newSession],
-                  ['技能库', () => setShowModels(true)], ['清空当前会话', () => patchMsgs(() => [])]].map(([label, fn]) => (
-                  <button key={label as string} className="w-full text-left px-2 py-1.5 rounded"
-                    style={{ color: 'var(--text)' }}
-                    onClick={() => { (fn as () => void)(); setMore(false) }}>{label as string}</button>
-                ))}
-              </div>
-            )}
+      {/* 头部：标题 + 状态 + 顶部模型选择（Cherry Craft 风格） */}
+      <div className="relative px-3 py-2.5 shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{ background: 'var(--brand)' }}>
+            <Bot size={14} className="text-white" />
           </div>
-          <button className="tt-btn tt-btn-ghost !px-1 !py-1" title="收起助手" onClick={onClose}><X size={14} /></button>
+          <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>AI 智能运维助手</span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1"
+            style={{ background: ready?.configured ? 'var(--ok-soft)' : 'var(--warn-soft)',
+              color: ready?.configured ? 'var(--ok)' : 'var(--warn)' }}>
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />
+            {ready === null ? '检查中' : ready.configured ? '就绪' : '缺 Key'}
+          </span>
+          <div className="ml-auto flex items-center gap-1" style={{ color: 'var(--text-mute)' }}>
+            <button className="tt-btn tt-btn-ghost !px-1 !py-1" title="历史会话" onClick={() => setView(view === 'history' ? 'chat' : 'history')}><Clock3 size={14} /></button>
+            <button className="tt-btn tt-btn-ghost !px-1 !py-1" title="收起助手" onClick={onClose}><X size={14} /></button>
+          </div>
         </div>
+        {/* 顶部模型选择按钮（在标题下一行） */}
+        <button className="mt-2 w-full flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px]"
+          style={{ background: 'var(--alt)', border: '1px solid var(--border)', color: 'var(--text)' }}
+          onClick={() => setModelPicker(!modelPicker)}>
+          <Bot size={12} style={{ color: 'var(--brand)' }} />
+          <span className="truncate flex-1 text-left">{ready?.model || '选择模型'}</span>
+          <ChevronDown size={12} />
+        </button>
+        {/* Cherry Craft 风格模型弹层 */}
+        {modelPicker && (
+          <div className="absolute left-2 right-2 top-full mt-1 z-40 rounded-xl p-2 shadow-xl"
+            style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+            <div className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 mb-2" style={{ background: 'var(--alt)' }}>
+              <Search size={13} style={{ color: 'var(--text-mute)' }} />
+              <input value={modelSearch} onChange={(e) => setModelSearch(e.target.value)}
+                placeholder="搜索模型…" className="flex-1 bg-transparent outline-none !text-[11px]"
+                style={{ color: 'var(--text)' }} />
+            </div>
+            <div className="flex flex-wrap gap-1 mb-2 text-[9px]" style={{ color: 'var(--text-mute)' }}>
+              {['视觉', '音频', '推理', '工具'].map((t) => <span key={t} className="px-1.5 py-0.5 rounded" style={{ background: 'var(--alt)' }}>{t}</span>)}
+            </div>
+            <div className="max-h-64 overflow-auto">
+              {Object.entries(
+                models.filter((m) => !modelSearch || `${m.name}${m.model}`.toLowerCase().includes(modelSearch.toLowerCase()))
+                  .reduce((acc: Record<string, typeof models>, m) => {
+                    const prov = m.name.split('·')[0].trim() || m.provider || '其他'
+                    ;(acc[prov] ||= []).push(m)
+                    return acc
+                  }, {})
+              ).map(([prov, list]) => (
+                <div key={prov}>
+                  <div className="text-[10px] px-1 py-1" style={{ color: 'var(--text-mute)' }}>{prov}</div>
+                  {list.map((m) => {
+                    const isCur = ready?.model === m.name
+                    const caps = (m as { caps?: Record<string, unknown> }).caps || {}
+                    return (
+                      <button key={m.id} className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-left"
+                        style={{ background: isCur ? 'var(--brand-soft)' : 'transparent' }}
+                        onClick={async () => { await api.aiModelActive(m.id); setModelPicker(false); setReady((r) => r ? { ...r, model: m.name } : r) }}>
+                        <span className="w-4 h-4 rounded flex items-center justify-center shrink-0 text-[9px] text-white" style={{ background: 'var(--brand)' }}>
+                          {m.name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="truncate flex-1 text-[11px]" style={{ color: 'var(--text)' }}>{m.name.replace(`${prov} · `, '')}</span>
+                        {!!caps.thinking && <span className="text-[9px] px-1 rounded" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}>推理</span>}
+                        {!!caps.tools && <span className="text-[9px] px-1 rounded" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>工具</span>}
+                        {m.state === '缺 Key' && <span className="text-[9px] px-1 rounded" style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>缺Key</span>}
+                        {isCur && <span style={{ color: 'var(--brand)' }}>✓</span>}
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+            <div className="mt-1 pt-1 flex items-center gap-1 text-[10px]" style={{ borderTop: '1px solid var(--border)' }}>
+              <button className="w-full text-left px-1 py-1 flex items-center gap-1" style={{ color: 'var(--brand-deep)' }}
+                onClick={() => { setModelPicker(false); setShowModels(true) }}><Settings2 size={11} /> 配置自定义模型</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {view === 'history' ? (
@@ -326,13 +375,15 @@ export function AssistantDock({ onClose }: Props) {
             <div ref={bottomRef} />
           </div>
 
-          {/* 输入区：严格按旧版 —— 输入框块 + 底部一行按钮（点击弹菜单，不用 select） */}
+          {/* 输入区：Cherry Craft 风格会话框（输入框与按钮同框，发送不换行） */}
           <div className="px-2.5 pb-2.5 pt-1.5 shrink-0" style={{ borderTop: '1px solid var(--border)' }}
             onClick={() => { if (menu) setMenu('') }}>
+            <div className="rounded-xl px-2 py-1.5" style={{ border: '1px solid var(--border)' }}>
             <textarea value={input} onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-              placeholder="" rows={3} className="tt-input w-full !text-xs resize-none" disabled={busy} />
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-[10px]"
+              placeholder="输入消息，Enter 发送…" rows={2} className="w-full !text-xs resize-none outline-none bg-transparent"
+              style={{ color: 'var(--text)' }} disabled={busy} />
+            <div className="flex flex-nowrap items-center gap-1.5 text-[10px]"
               style={{ color: 'var(--brand-deep)' }}>
               {/* ＋：技能 / 模型管理 / 清空（旧版是两级菜单） */}
               <div className="relative shrink-0">
@@ -349,50 +400,12 @@ export function AssistantDock({ onClose }: Props) {
                         onClick={() => { setSkill(s); setMenu('') }}>{skill === s ? '●' : ''}{s}</button>
                     ))}
                     <div className="my-1" style={{ borderTop: '1px solid var(--border)' }} />
-                    <button className="w-full text-left px-2 py-1 rounded" style={{ color: 'var(--text)' }}
-                      onClick={() => { setMenu(''); setShowModels(true) }}>配置自定义模型</button>
+                    <button className="w-full text-left px-2 py-1 rounded flex items-center gap-1" style={{ color: 'var(--text)' }}
+                      onClick={() => { setMenu(''); setShowModels(true) }}><PlugZap size={11} /> MCP 服务器</button>
+                    <button className="w-full text-left px-2 py-1 rounded flex items-center gap-1" style={{ color: 'var(--text)' }}
+                      onClick={() => { setMenu(''); setShowModels(true) }}><Settings2 size={11} /> 配置自定义模型</button>
                     <button className="w-full text-left px-2 py-1 rounded" style={{ color: 'var(--text)' }}
                       onClick={() => { patchMsgs(() => []); setMenu('') }}>清空会话</button>
-                  </div>
-                )}
-              </div>
-              {/* 当前模型：按钮弹列表（严格对齐经典版助手模型下拉） */}
-              <div className="relative shrink-0">
-                <button className="flex items-center gap-0.5 !text-[10px] !px-1.5 w-[86px] rounded"
-                  style={{ border: '1px solid var(--border)' }}
-                  onClick={(e) => { e.stopPropagation(); setMenu(menu === 'model' ? '' : 'model') }}>
-                  <span className="truncate block flex-1 min-w-0 text-left">{ready?.model || '默认模型'}</span><ChevronDown size={10} className="shrink-0" />
-                </button>
-                {menu === 'model' && (
-                  <div className="absolute bottom-8 left-0 z-30 w-72 max-h-[360px] overflow-auto rounded-lg p-1 text-[11px] shadow-xl"
-                    style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-                    onClick={(e) => e.stopPropagation()}>
-                    {models.length === 0 && <div className="px-2 py-1" style={{ color: 'var(--text-mute)' }}>没有模型，点下方配置</div>}
-                    {models.map((m) => {
-                      const isCur = ready?.model === m.name
-                      const local = m.provider === 'dsh' || m.provider === 'ollama' || m.provider === 'lmstudio'
-                      const noKey = m.state === '缺 Key'
-                      return (
-                        <button key={m.id} className="w-full text-left px-2 py-1.5 rounded flex items-center gap-2"
-                          style={{ background: isCur ? 'var(--brand-soft)' : 'transparent' }}
-                          onClick={async () => { await api.aiModelActive(m.id); setMenu(''); setReady((r) => r ? { ...r, model: m.name } : r) }}>
-                          <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold text-white"
-                            style={{ background: 'var(--brand)' }}>{String(m.name || 'M').slice(0, 1).toUpperCase()}</span>
-                          <span className="truncate flex-1" style={{ color: 'var(--text)' }}>{m.name}</span>
-                          {isCur && <span className="text-[9px] px-1 rounded shrink-0" style={{ background: 'var(--brand-soft)', color: 'var(--brand-deep)' }}>当前</span>}
-                          {!isCur && local && <span className="text-[9px] px-1 rounded shrink-0" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>本地</span>}
-                          {!isCur && noKey && <span className="text-[9px] px-1 rounded shrink-0" style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>缺 Key</span>}
-                          <span className="text-[10px] truncate max-w-[90px]" style={{ color: 'var(--text-mute)' }}>{m.model}</span>
-                          {isCur && <span style={{ color: 'var(--brand)' }}>✓</span>}
-                        </button>
-                      )
-                    })}
-                    <div className="my-1" style={{ borderTop: '1px solid var(--border)' }} />
-                    <button className="w-full text-left px-2 py-1.5 rounded flex items-center gap-2"
-                      style={{ color: 'var(--brand-deep)' }}
-                      onClick={() => { setMenu(''); setShowModels(true) }}>
-                      <Settings2 size={13} /> 配置自定义模型
-                    </button>
                   </div>
                 )}
               </div>
@@ -438,10 +451,11 @@ export function AssistantDock({ onClose }: Props) {
                   </div>
                 )}
               </div>
-              <span className="ml-auto shrink-0 text-[10px]" style={{ color: 'var(--text-mute)' }}>
-                {tokens.toLocaleString()} / {(ready?.ctx || 1048576).toLocaleString()} · 0%
+              <span className="ml-auto shrink-0 text-[9px]" style={{ color: 'var(--text-mute)' }}>
+                {tokens ? `${tokens}/1M` : '0/1M'}
               </span>
               <button className="tt-btn tt-btn-primary !px-2 !py-1 shrink-0" onClick={() => send()} disabled={busy} title="发送"><Send size={13} /></button>
+            </div>
             </div>
           </div>
         </>

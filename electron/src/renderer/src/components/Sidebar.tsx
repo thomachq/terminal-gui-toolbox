@@ -68,8 +68,6 @@ export function Sidebar({ page, onPage, sessions, activeLabel, dark, onTheme }: 
             })}
           </div>
         ))}
-        <div className="px-3 pt-3 pb-1 text-[9px] uppercase tracking-wider" style={{ color: 'var(--text-mute)' }}>日志</div>
-        <div className="px-3 py-1.5 text-[11px]" style={{ color: 'var(--text-dim)' }}>今日日志</div>
       </nav>
       <div className="p-2 space-y-1" style={{ borderTop: '1px solid var(--border)' }}>
         <div className="flex gap-1">
