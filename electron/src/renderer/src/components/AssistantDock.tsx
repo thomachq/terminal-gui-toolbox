@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { api } from '../api'
 import { ModelsPage } from '../pages/ModelsPage'
+import { Modal } from './Modal'
 
 type AiCmd = { cmd: string; why?: string; risk?: string }
 type Msg = { role: 'user' | 'ai'; text: string; step?: number;
@@ -17,7 +18,13 @@ const SKILLS = [
   '自动判断', '服务器资源与性能检查', '安全诊断与加固', '服务与计划任务诊断',
   '网络与防火墙诊断', '网站与 SSL 诊断', '数据库诊断', '日志分析', '文件与 FTP 诊断'
 ]
-const MODES = ['自动', '每步确认', '只读']
+// 自动执行权限 4 档（对齐用户截图；与经典版 exec_mode 对应并存）
+const MODES: { key: string; label: string; hint: string; icon: string; danger?: boolean }[] = [
+  { key: 'confirm', label: '逐次确认', hint: '编辑文件或执行命令前询问。', icon: '✋' },
+  { key: 'autoedit', label: '自动接受编辑', hint: '可自由编辑文件，执行命令前询问。', icon: '▱' },
+  { key: 'smart', label: '智能批准', hint: '自主执行，识别到风险操作时才询问。', icon: '🛡', danger: true },
+  { key: 'full', label: '完全访问', hint: '跳过权限检查，可删除文件、访问网络。', icon: '❗', danger: true },
+]
 const SUGGESTIONS = ['看看 80 端口是谁占用的', '检查一下系统资源', '帮我诊断 SSH 登录问题']
 const uid = () => Math.random().toString(36).slice(2, 9)
 
@@ -34,12 +41,13 @@ const dayLabel = (ts: number) => {
 export function AssistantDock({ onClose }: Props) {
   const [sessions, setSessions] = useState<Session[]>([{ id: uid(), title: '新会话', msgs: [], created: Date.now() }])
   const [activeId, setActiveId] = useState('')
-  const [view, setView] = useState<'chat' | 'history' | 'models'>('chat')
+  const [view, setView] = useState<'chat' | 'history'>('chat')
+  const [showModels, setShowModels] = useState(false)
   const [histSearch, setHistSearch] = useState('')
   const [histMode, setHistMode] = useState<'title' | 'question'>('title')
   const [input, setInput] = useState('')
   const [ready, setReady] = useState<{ configured: boolean; model?: string; thinking?: string; levels?: string[]; ctx?: number } | null>(null)
-  const [mode, setMode] = useState('自动')
+  const [mode, setMode] = useState('smart')
   const [skill, setSkill] = useState('自动判断')
   const [thinking, setThinking] = useState('')
   const [tokens, setTokens] = useState(0)
@@ -170,8 +178,8 @@ export function AssistantDock({ onClose }: Props) {
             {more && (
               <div className="absolute right-0 top-7 z-20 w-40 rounded-lg p-1 text-xs shadow-lg"
                 style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
-                {[['助手设置', () => setView('models')], ['新建会话', newSession],
-                  ['技能库', () => setView('models')], ['清空当前会话', () => patchMsgs(() => [])]].map(([label, fn]) => (
+                {[['助手设置', () => setShowModels(true)], ['新建会话', newSession],
+                  ['技能库', () => setShowModels(true)], ['清空当前会话', () => patchMsgs(() => [])]].map(([label, fn]) => (
                   <button key={label as string} className="w-full text-left px-2 py-1.5 rounded"
                     style={{ color: 'var(--text)' }}
                     onClick={() => { (fn as () => void)(); setMore(false) }}>{label as string}</button>
@@ -183,16 +191,7 @@ export function AssistantDock({ onClose }: Props) {
         </div>
       </div>
 
-      {view === 'models' ? (
-        /* 模型服务：内嵌在助手里（对齐经典版「助手 → 配置自定义模型」入口） */
-        <div className="flex-1 min-h-0 flex flex-col">
-          <div className="flex items-center gap-2 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
-            <button className="tt-btn tt-btn-ghost !px-1 !py-1" onClick={() => setView('chat')}><RotateCcw size={13} /> 返回助手</button>
-            <b className="text-xs" style={{ color: 'var(--text)' }}>配置自定义模型</b>
-          </div>
-          <div className="flex-1 min-h-0 overflow-hidden"><ModelsPage onClose={() => setView('chat')} /></div>
-        </div>
-      ) : view === 'history' ? (
+      {view === 'history' ? (
         /* 历史对话：参考 CodeBuddy IDE 插件会话历史 */
         <div className="flex-1 min-h-0 flex flex-col p-3 space-y-3 overflow-auto">
           <div className="flex items-center gap-2">
@@ -276,7 +275,7 @@ export function AssistantDock({ onClose }: Props) {
                 {ready?.configured === false && (
                   <div className="mt-2 flex items-center gap-1" style={{ color: 'var(--warn)' }}>
                     <Settings2 size={11} /> 尚未配置模型密钥
-                    <button className="underline" onClick={() => setView('models')}>去设置</button>
+                    <button className="underline" onClick={() => setShowModels(true)}>去设置</button>
                   </div>
                 )}
               </div>
@@ -351,7 +350,7 @@ export function AssistantDock({ onClose }: Props) {
                     ))}
                     <div className="my-1" style={{ borderTop: '1px solid var(--border)' }} />
                     <button className="w-full text-left px-2 py-1 rounded" style={{ color: 'var(--text)' }}
-                      onClick={() => { setMenu(''); setView('models') }}>配置自定义模型</button>
+                      onClick={() => { setMenu(''); setShowModels(true) }}>配置自定义模型</button>
                     <button className="w-full text-left px-2 py-1 rounded" style={{ color: 'var(--text)' }}
                       onClick={() => { patchMsgs(() => []); setMenu('') }}>清空会话</button>
                   </div>
@@ -391,26 +390,32 @@ export function AssistantDock({ onClose }: Props) {
                     <div className="my-1" style={{ borderTop: '1px solid var(--border)' }} />
                     <button className="w-full text-left px-2 py-1.5 rounded flex items-center gap-2"
                       style={{ color: 'var(--brand-deep)' }}
-                      onClick={() => { setMenu(''); setView('models') }}>
+                      onClick={() => { setMenu(''); setShowModels(true) }}>
                       <Settings2 size={13} /> 配置自定义模型
                     </button>
                   </div>
                 )}
               </div>
-              {/* 执行模式：按钮弹菜单 */}
+              {/* 执行权限：4 档富菜单（对齐用户截图：图标 + 档位 + 说明 + 危险标识 + 勾选） */}
               <div className="relative shrink-0">
                 <button className="flex items-center gap-0.5 !text-[10px] !px-1"
                   onClick={(e) => { e.stopPropagation(); setMenu(menu === 'mode' ? '' : 'mode') }}>
-                  {mode}<ChevronDown size={10} />
+                  {MODES.find((m) => m.key === mode)?.label || '智能批准'}<ChevronDown size={10} />
                 </button>
                 {menu === 'mode' && (
-                  <div className="absolute bottom-7 left-0 z-20 w-28 rounded-lg p-1 text-[10px] shadow-lg"
+                  <div className="absolute bottom-8 right-0 z-30 w-[340px] rounded-xl p-1.5 text-[11px] shadow-xl"
                     style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
                     onClick={(e) => e.stopPropagation()}>
-                    {MODES.map((s) => (
-                      <button key={s} className="w-full text-left px-2 py-1 rounded"
-                        style={{ color: mode === s ? 'var(--brand)' : 'var(--text)' }}
-                        onClick={() => { setMode(s); setMenu('') }}>{mode === s ? '● ' : ''}{s}</button>
+                    {MODES.map((m) => (
+                      <button key={m.key} className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2.5"
+                        style={{ background: mode === m.key ? 'var(--alt)' : 'transparent' }}
+                        onClick={() => { setMode(m.key); setMenu('') }}>
+                        <span className="text-sm shrink-0" style={{ color: m.danger ? 'var(--err)' : 'var(--text-mute)' }}>{m.icon}</span>
+                        <span className="font-medium shrink-0" style={{ color: m.danger ? 'var(--err)' : 'var(--text)' }}>{m.label}</span>
+                        <span className="ml-auto text-[10px] truncate" style={{ color: m.danger ? 'var(--err)' : 'var(--text-mute)' }}>{m.hint}</span>
+                        {m.danger && <span className="text-[10px] shrink-0" style={{ color: 'var(--warn)' }}>⚠</span>}
+                        {mode === m.key && <span className="text-[11px] shrink-0" style={{ color: m.danger ? 'var(--err)' : 'var(--brand)' }}>✓</span>}
+                      </button>
                     ))}
                   </div>
                 )}
@@ -440,6 +445,12 @@ export function AssistantDock({ onClose }: Props) {
             </div>
           </div>
         </>
+      )}
+      {showModels && (
+        <Modal title="配置自定义模型" subtitle="与经典版模型管理一致 · 仅文本 LLM" width={1120}
+          onClose={() => setShowModels(false)}>
+          <div style={{ height: 640 }}><ModelsPage /></div>
+        </Modal>
       )}
     </aside>
   )
