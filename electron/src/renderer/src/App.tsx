@@ -20,7 +20,6 @@ import { InspectPage } from './pages/InspectPage'
 import { RoutesPage } from './pages/RoutesPage'
 import { VpnPage } from './pages/VpnPage'
 import { AgentPage } from './pages/AgentPage'
-import { ModelsPage } from './pages/ModelsPage'
 import { RemoteConfigPage } from './pages/RemoteConfigPage'
 import { LIGHT, DARK, applyTheme } from './theme'
 import { ALL_PAGES } from './components/Sidebar'
@@ -116,7 +115,6 @@ export default function App() {
       case '路由表': return <RoutesPage sid={active} />
       case '隧道服务': return <VpnPage sid={active} />
       case '智能体接入': return <AgentPage />
-      case '模型设置': return <ModelsPage />
       case '数据库': return <InspectPage name="数据库" sid={active} commands={[
         { label: '进程', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis' | grep -v grep", parser: 'db.parse_ps' },
         { label: '监听', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
@@ -161,7 +159,7 @@ export default function App() {
     <div className="h-screen flex flex-col" style={{ background: 'var(--page)' }}>
       <TopBar sessions={sessions} active={active} onActive={setActive}
         assistantOpen={assistantOpen} onAssistant={() => setAssistantOpen(!assistantOpen)}
-        onSettings={() => setPage('模型设置')} />
+        onSettings={() => setAssistantOpen(true)} />
       <div className="flex-1 min-h-0 flex">
         <div style={{ width: sidebarW, flexShrink: 0 }} className="h-full">
           <Sidebar page={page} onPage={setPage} sessions={sessions.length}
@@ -183,7 +181,7 @@ export default function App() {
           <Splitter dir="horizontal" size={assistantW} onSize={setAssistantW}
             min={320} max={560} storageKey="ttb.assistant.width.v2" invert />
           <div style={{ width: assistantW, flexShrink: 0 }} className="h-full">
-            <AssistantDock onOpenSettings={() => setPage('模型设置')} />
+            <AssistantDock onClose={() => setAssistantOpen(false)} />
           </div>
         </>)}
       </div>

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Bot, ChevronDown, Clock3, Copy, History, MoreHorizontal, Plus,
-  RotateCcw, Send, Settings2, Sparkles, X
+  RotateCcw, Send, Settings2, X
 } from 'lucide-react'
 import { api } from '../api'
+import { ModelsPage } from '../pages/ModelsPage'
 
 type AiCmd = { cmd: string; why?: string; risk?: string }
 type Msg = { role: 'user' | 'ai'; text: string; step?: number;
              commands?: AiCmd[]; done?: boolean; decided?: boolean }
 type Session = { id: string; title: string; msgs: Msg[]; created: number }
 
-type Props = { onOpenSettings: () => void }
+type Props = { onClose: () => void }
 
 const SKILLS = [
   '自动判断', '服务器资源与性能检查', '安全诊断与加固', '服务与计划任务诊断',
@@ -30,10 +31,10 @@ const dayLabel = (ts: number) => {
 }
 
 /** 助手面板：严格对齐经典版 ai_dock 对话界面；密钥未配置时照实说，不伪造对话。 */
-export function AssistantDock({ onOpenSettings }: Props) {
+export function AssistantDock({ onClose }: Props) {
   const [sessions, setSessions] = useState<Session[]>([{ id: uid(), title: '新会话', msgs: [], created: Date.now() }])
   const [activeId, setActiveId] = useState('')
-  const [view, setView] = useState<'chat' | 'history'>('chat')
+  const [view, setView] = useState<'chat' | 'history' | 'models'>('chat')
   const [histSearch, setHistSearch] = useState('')
   const [histMode, setHistMode] = useState<'title' | 'question'>('title')
   const [input, setInput] = useState('')
@@ -45,7 +46,7 @@ export function AssistantDock({ onOpenSettings }: Props) {
   const [busy, setBusy] = useState(false)
   const [more, setMore] = useState(false)
   const [menu, setMenu] = useState<'plus' | 'model' | 'mode' | 'think' | ''>('')
-  const [models, setModels] = useState<{ id: string; name: string; model: string; state: string }[]>([])
+  const [models, setModels] = useState<{ id: string; name: string; model: string; state: string; provider: string }[]>([])
   const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -169,8 +170,8 @@ export function AssistantDock({ onOpenSettings }: Props) {
             {more && (
               <div className="absolute right-0 top-7 z-20 w-40 rounded-lg p-1 text-xs shadow-lg"
                 style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
-                {[['助手设置', onOpenSettings], ['新建会话', newSession],
-                  ['技能库', onOpenSettings], ['清空当前会话', () => patchMsgs(() => [])]].map(([label, fn]) => (
+                {[['助手设置', () => setView('models')], ['新建会话', newSession],
+                  ['技能库', () => setView('models')], ['清空当前会话', () => patchMsgs(() => [])]].map(([label, fn]) => (
                   <button key={label as string} className="w-full text-left px-2 py-1.5 rounded"
                     style={{ color: 'var(--text)' }}
                     onClick={() => { (fn as () => void)(); setMore(false) }}>{label as string}</button>
@@ -178,11 +179,20 @@ export function AssistantDock({ onOpenSettings }: Props) {
               </div>
             )}
           </div>
-          <button className="tt-btn tt-btn-ghost !px-1 !py-1" title="收起助手" onClick={onOpenSettings}><X size={14} /></button>
+          <button className="tt-btn tt-btn-ghost !px-1 !py-1" title="收起助手" onClick={onClose}><X size={14} /></button>
         </div>
       </div>
 
-      {view === 'history' ? (
+      {view === 'models' ? (
+        /* 模型服务：内嵌在助手里（对齐经典版「助手 → 配置自定义模型」入口） */
+        <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex items-center gap-2 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
+            <button className="tt-btn tt-btn-ghost !px-1 !py-1" onClick={() => setView('chat')}><RotateCcw size={13} /> 返回助手</button>
+            <b className="text-xs" style={{ color: 'var(--text)' }}>配置自定义模型</b>
+          </div>
+          <div className="flex-1 min-h-0 overflow-hidden"><ModelsPage onClose={() => setView('chat')} /></div>
+        </div>
+      ) : view === 'history' ? (
         /* 历史对话：参考 CodeBuddy IDE 插件会话历史 */
         <div className="flex-1 min-h-0 flex flex-col p-3 space-y-3 overflow-auto">
           <div className="flex items-center gap-2">
@@ -266,7 +276,7 @@ export function AssistantDock({ onOpenSettings }: Props) {
                 {ready?.configured === false && (
                   <div className="mt-2 flex items-center gap-1" style={{ color: 'var(--warn)' }}>
                     <Settings2 size={11} /> 尚未配置模型密钥
-                    <button className="underline" onClick={onOpenSettings}>去设置</button>
+                    <button className="underline" onClick={() => setView('models')}>去设置</button>
                   </div>
                 )}
               </div>
@@ -341,30 +351,49 @@ export function AssistantDock({ onOpenSettings }: Props) {
                     ))}
                     <div className="my-1" style={{ borderTop: '1px solid var(--border)' }} />
                     <button className="w-full text-left px-2 py-1 rounded" style={{ color: 'var(--text)' }}
-                      onClick={() => { setMenu(''); onOpenSettings() }}>模型设置</button>
+                      onClick={() => { setMenu(''); setView('models') }}>配置自定义模型</button>
                     <button className="w-full text-left px-2 py-1 rounded" style={{ color: 'var(--text)' }}
                       onClick={() => { patchMsgs(() => []); setMenu('') }}>清空会话</button>
                   </div>
                 )}
               </div>
-              {/* 当前模型：按钮弹列表（旧版「默认模型 ▾」） */}
-              <div className="relative min-w-0 shrink" style={{ maxWidth: 140 }}>
-                <button className="flex items-center gap-0.5 truncate !text-[10px] !px-1"
+              {/* 当前模型：按钮弹列表（严格对齐经典版助手模型下拉） */}
+              <div className="relative shrink-0">
+                <button className="flex items-center gap-0.5 !text-[10px] !px-1.5 w-[86px] rounded"
+                  style={{ border: '1px solid var(--border)' }}
                   onClick={(e) => { e.stopPropagation(); setMenu(menu === 'model' ? '' : 'model') }}>
-                  <span className="truncate">{ready?.model || '默认模型'}</span><ChevronDown size={10} className="shrink-0" />
+                  <span className="truncate block flex-1 min-w-0 text-left">{ready?.model || '默认模型'}</span><ChevronDown size={10} className="shrink-0" />
                 </button>
                 {menu === 'model' && (
-                  <div className="absolute bottom-7 left-0 z-20 w-56 max-h-64 overflow-auto rounded-lg p-1 text-[10px] shadow-lg"
+                  <div className="absolute bottom-8 left-0 z-30 w-72 max-h-[360px] overflow-auto rounded-lg p-1 text-[11px] shadow-xl"
                     style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
                     onClick={(e) => e.stopPropagation()}>
-                    {models.length === 0 && <div className="px-2 py-1" style={{ color: 'var(--text-mute)' }}>没有模型，去模型服务添加</div>}
-                    {models.map((m) => (
-                      <button key={m.id} className="w-full text-left px-2 py-1 rounded truncate"
-                        style={{ color: ready?.model === m.name ? 'var(--brand)' : 'var(--text)' }}
-                        onClick={async () => { await api.aiModelActive(m.id); setMenu(''); setReady((r) => r ? { ...r, model: m.name } : r) }}>
-                        {ready?.model === m.name ? '● ' : ''}{m.name} <span style={{ color: m.state === '就绪' ? 'var(--ok)' : 'var(--warn)' }}>{m.state}</span>
-                      </button>
-                    ))}
+                    {models.length === 0 && <div className="px-2 py-1" style={{ color: 'var(--text-mute)' }}>没有模型，点下方配置</div>}
+                    {models.map((m) => {
+                      const isCur = ready?.model === m.name
+                      const local = m.provider === 'dsh' || m.provider === 'ollama' || m.provider === 'lmstudio'
+                      const noKey = m.state === '缺 Key'
+                      return (
+                        <button key={m.id} className="w-full text-left px-2 py-1.5 rounded flex items-center gap-2"
+                          style={{ background: isCur ? 'var(--brand-soft)' : 'transparent' }}
+                          onClick={async () => { await api.aiModelActive(m.id); setMenu(''); setReady((r) => r ? { ...r, model: m.name } : r) }}>
+                          <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold text-white"
+                            style={{ background: 'var(--brand)' }}>{String(m.name || 'M').slice(0, 1).toUpperCase()}</span>
+                          <span className="truncate flex-1" style={{ color: 'var(--text)' }}>{m.name}</span>
+                          {isCur && <span className="text-[9px] px-1 rounded shrink-0" style={{ background: 'var(--brand-soft)', color: 'var(--brand-deep)' }}>当前</span>}
+                          {!isCur && local && <span className="text-[9px] px-1 rounded shrink-0" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>本地</span>}
+                          {!isCur && noKey && <span className="text-[9px] px-1 rounded shrink-0" style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>缺 Key</span>}
+                          <span className="text-[10px] truncate max-w-[90px]" style={{ color: 'var(--text-mute)' }}>{m.model}</span>
+                          {isCur && <span style={{ color: 'var(--brand)' }}>✓</span>}
+                        </button>
+                      )
+                    })}
+                    <div className="my-1" style={{ borderTop: '1px solid var(--border)' }} />
+                    <button className="w-full text-left px-2 py-1.5 rounded flex items-center gap-2"
+                      style={{ color: 'var(--brand-deep)' }}
+                      onClick={() => { setMenu(''); setView('models') }}>
+                      <Settings2 size={13} /> 配置自定义模型
+                    </button>
                   </div>
                 )}
               </div>

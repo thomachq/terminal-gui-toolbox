@@ -38,7 +38,8 @@ const capsText = (m: Model) => {
   return out.join(' · ') || '—'
 }
 
-export function ModelsPage() {
+export function ModelsPage(props?: { onClose?: () => void }) {
+  const compact = !!props?.onClose
   const [tab, setTab] = useState<Tab>('model')
   const [ov, setOv] = useState<Overview | null>(null)
   const [pid, setPid] = useState('')
@@ -138,12 +139,12 @@ export function ModelsPage() {
   ]
 
   return (
-    <div className="h-full flex flex-col p-5 space-y-3 overflow-hidden">
-      <div className="flex items-center gap-3 shrink-0">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>智能体接入</h1>
-        <div className="ml-auto flex gap-2">
-          <button className={`tt-btn ${tab === 'model' ? 'tt-btn-primary' : 'tt-btn-ghost'}`} onClick={() => setTab('model')}><Bot size={14} /> 模型服务</button>
-          <button className={`tt-btn ${tab === 'mcp' ? 'tt-btn-primary' : 'tt-btn-ghost'}`} onClick={() => setTab('mcp')}><PlugZap size={14} /> MCP 服务器</button>
+    <div className={`h-full flex flex-col ${compact ? 'p-2 space-y-2' : 'p-5 space-y-3'} overflow-hidden`}>
+      <div className="flex items-center gap-2 shrink-0">
+        {!compact && <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>智能体接入</h1>}
+        <div className={compact ? 'w-full flex justify-end gap-2' : 'ml-auto flex gap-2'}>
+          <button className={`tt-btn ${tab === 'model' ? 'tt-btn-primary' : 'tt-btn-ghost'} ${compact ? '!text-[10px] !py-1' : ''}`} onClick={() => setTab('model')}><Bot size={14} /> 模型服务</button>
+          {!compact && <button className={`tt-btn ${tab === 'mcp' ? 'tt-btn-primary' : 'tt-btn-ghost'}`} onClick={() => setTab('mcp')}><PlugZap size={14} /> MCP 服务器</button>}
           <button className="tt-btn tt-btn-ghost" onClick={load}><RefreshCw size={14} /></button>
         </div>
       </div>
@@ -151,9 +152,9 @@ export function ModelsPage() {
       {msg && <div className="rounded-xl px-4 py-2 text-sm shrink-0" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>{msg}</div>}
 
       {tab === 'model' ? (
-        <div className="flex-1 min-h-0 flex gap-3">
+        <div className={`flex-1 min-h-0 flex ${compact ? 'gap-2' : 'gap-3'}`}>
           {/* 左栏：供应商列表（对齐 Cherry Craft / 旧版） */}
-          <div className="w-56 shrink-0 rounded-xl overflow-auto" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+          <div className={`${compact ? 'w-20' : 'w-56'} shrink-0 rounded-xl overflow-auto`} style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
             <div className="px-3 py-3 text-xs font-semibold" style={{ color: 'var(--text-dim)', borderBottom: '1px solid var(--border)' }}>模型服务</div>
             <div className="p-2 space-y-0.5">
               {(ov?.providers || []).map((p) => (
@@ -163,7 +164,7 @@ export function ModelsPage() {
                   <span className="text-[10px] mt-0.5" style={{ color: 'var(--brand)' }}>{pid === p.pid ? '●' : ''}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs truncate" style={{ color: pid === p.pid ? 'var(--brand-deep)' : 'var(--text)' }}>{p.name}</span>
-                    <span className="block text-[10px]" style={{ color: 'var(--text-mute)' }}>{p.models} 个模型{p.configured ? ' · 已配置' : ''}</span>
+                    {!compact && <span className="block text-[10px]" style={{ color: 'var(--text-mute)' }}>{p.models} 个模型{p.configured ? ' · 已配置' : ''}</span>}
                   </span>
                 </button>
               ))}
@@ -187,7 +188,7 @@ export function ModelsPage() {
                     {!provider.builtin && <button className="tt-btn tt-btn-ghost !px-2 !py-1 !text-[11px]" onClick={() => act(() => api.aiProviderRemove(provider.pid), '已删除服务商')}><Trash2 size={12} /></button>}
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className={`grid ${compact ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
                   <label className="block"><span className="text-[11px]" style={{ color: 'var(--text-dim)' }}>API 地址</span>
                     <input value={provider.base} readOnly className="tt-input mt-1 w-full !text-xs" /></label>
                   <label className="block"><span className="text-[11px]" style={{ color: 'var(--text-dim)' }}>API 密钥</span>
