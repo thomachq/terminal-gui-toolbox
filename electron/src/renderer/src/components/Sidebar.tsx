@@ -23,7 +23,7 @@ const ICONS: Record<Page, typeof Cable> = {
 const GROUPS: { title: string; pages: Page[] }[] = [
   { title: '工作台', pages: ['连接', '终端'] },
   { title: '主机资源', pages: ['主机管理', '代理池', '凭证管理', '脚本库'] },
-  { title: '远程工具', pages: ['远程管理', '系统信息', '文件管理', '路由表'] },
+  { title: '远程工具', pages: ['远程管理', '网络工具', '系统信息', '文件管理', '路由表'] },
   { title: '系统管理', pages: ['安全中心', 'Docker', 'Web 服务', '数据库', '计划任务', '隧道服务', '智能体接入'] }
 ]
 

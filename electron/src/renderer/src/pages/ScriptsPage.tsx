@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, Edit3, Layers3, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Copy, Edit3, Eye, Layers3, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { api, type Session } from '../api'
 import { DataTable, type Column } from '../components/DataTable'
 import { Modal } from '../components/Modal'
@@ -78,13 +78,17 @@ export function ScriptsPage({ sessions }: Props) {
   const cols: Column<Script>[] = [
     { key: 'name', title: '名称', width: 180, render: (r) => <b style={{ color: 'var(--brand-deep)' }}>{r.name}{r.builtin ? ' (内置)' : ''}</b> },
     { key: 'kind', title: '类型', width: 90 },
-    { key: 'desc', title: '说明', render: (r) => String(r.desc || '—').slice(0, 50) },
+    { key: 'body', title: '内容预览', width: 220, render: (r) => String(r.body || '').split('\n')[0].slice(0, 40) },
+    { key: 'lines', title: '行数', width: 70, render: (r) => String(String(r.body || '').split('\n').length) },
+    { key: 'source', title: '来源', width: 90, render: (r) => r.builtin ? '内置' : '自定义' },
     { key: 'tags', title: '标签', width: 130, render: (r) => Array.isArray(r.tags) ? r.tags.join(', ') : String(r.tags || '') },
-    { key: 'actions', title: '操作', width: 200, render: (r) => (
+    { key: 'actions', title: '操作', width: 250, render: (r) => (
       <div className="flex gap-1">
-        <button className="tt-btn tt-btn-ghost !px-2 !py-1" onClick={(e) => { e.stopPropagation(); run(r, sessions[0]?.id || '') }} title="在首台连接运行"><Play size={13} /></button>
-        <button className="tt-btn tt-btn-ghost !px-2 !py-1" onClick={(e) => { e.stopPropagation(); setForm({ ...blank, id: r.id, name: r.name, kind: r.kind, desc: r.desc || '', body: r.body, tags: Array.isArray(r.tags) ? r.tags.join(', ') : String(r.tags || '') }) }} title="编辑"><Edit3 size={13} /></button>
-        <button className="tt-btn tt-btn-ghost !px-2 !py-1" onClick={(e) => { e.stopPropagation(); remove(r) }} title="删除"><Trash2 size={13} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); setOutput(`── ${r.name} ──\n${r.body || ''}`) }} title="查看内容"><Eye size={12} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); run(r, sessions[0]?.id || '') }} title="在首台连接运行"><Play size={12} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); setForm({ ...blank, name: `${r.name} (副本)`, kind: r.kind, desc: r.desc || '', body: r.body, tags: Array.isArray(r.tags) ? r.tags.join(', ') : String(r.tags || '') }) }} title="复制为自定义"><Copy size={12} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); setForm({ ...blank, id: r.id, name: r.name, kind: r.kind, desc: r.desc || '', body: r.body, tags: Array.isArray(r.tags) ? r.tags.join(', ') : String(r.tags || '') }) }} title="编辑"><Edit3 size={12} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); remove(r) }} title="删除"><Trash2 size={12} /></button>
       </div>
     ) }
   ]
@@ -97,7 +101,8 @@ export function ScriptsPage({ sessions }: Props) {
         searchKeys={['name', 'desc', 'kind']} height={400}
         toolbar={<>
           <button className="tt-btn tt-btn-ghost" onClick={load}><RefreshCw size={14} /> 刷新</button>
-          <button className="tt-btn tt-btn-primary" onClick={() => setForm({ ...blank })}><Plus size={14} /> 新建脚本</button>
+          <button className="tt-btn tt-btn-primary" onClick={() => setForm({ ...blank })}><Plus size={14} /> 新建</button>
+          <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{rows.length} 个脚本 · 内置 {rows.filter((r) => r.builtin).length}</span>
         </>} />
 
       <div className="tt-card p-5">

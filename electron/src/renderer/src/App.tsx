@@ -21,6 +21,7 @@ import { RoutesPage } from './pages/RoutesPage'
 import { VpnPage } from './pages/VpnPage'
 import { AgentPage } from './pages/AgentPage'
 import { RemoteConfigPage } from './pages/RemoteConfigPage'
+import { ClassicInspectPage } from './pages/ClassicInspectPage'
 import { LIGHT, DARK, applyTheme } from './theme'
 import { ALL_PAGES } from './components/Sidebar'
 
@@ -115,27 +116,52 @@ export default function App() {
       case '路由表': return <RoutesPage sid={active} />
       case '隧道服务': return <VpnPage sid={active} />
       case '智能体接入': return <AgentPage />
-      case '数据库': return <InspectPage name="数据库" sid={active} commands={[
-        { label: '进程', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis' | grep -v grep", parser: 'db.parse_ps' },
-        { label: '监听', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
-        { label: 'SQLite 文件', cmd: "find / -name '*.db' -o -name '*.sqlite' 2>/dev/null | head -50", parser: 'db.parse_sqlite' }
-      ]} />
-      case 'Web 服务': return <InspectPage name="Web 服务" sid={active} commands={[
-        { label: '监听端口', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'web.parse_listeners_detail' },
-        { label: '进程', cmd: "ps aux | grep -iE 'nginx|apache|httpd|caddy' | grep -v grep", parser: 'web.parse_processes_detail' },
-        { label: 'systemd 单元', cmd: "systemctl list-units --type=service --all --no-pager 2>/dev/null | grep -iE 'nginx|apache|caddy'", parser: 'web.parse_systemd' }
-      ]} />
-      case '网络工具': return <InspectPage name="网络工具" sid={active} commands={[
-        { label: '监听服务', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
-        { label: '路由表', cmd: "ip route 2>/dev/null || route -n 2>/dev/null" },
-        { label: '网络接口', cmd: "ip -br addr 2>/dev/null || ifconfig -a 2>/dev/null" }
-      ]} />
-      case '安全中心': return <InspectPage name="安全中心" sid={active} commands={[
-        { label: 'sshd 配置', cmd: "cat /etc/ssh/sshd_config 2>/dev/null", parser: 'sec.parse_kv' },
-        { label: '监听暴露面', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
-        { label: '账号', cmd: "cat /etc/passwd 2>/dev/null", parser: 'sec.parse_passwd' },
-        { label: '登录失败', cmd: "last -n 50 2>/dev/null" }
-      ]} />
+      case '数据库': return <ClassicInspectPage name="数据库" sid={active}
+        hint="Web 服务 / 数据库诊断：真实探测，不伪造数据"
+        tabs={['体检结果', '服务详情', '原始输出']}
+        tools={[
+          { label: '识别进程', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis' | grep -v grep", parser: 'db.kind_of',
+            columns: [{ key: 'name', title: '数据库' }, { key: 'kind', title: '类型' }] },
+          { label: '监听端口', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
+          { label: 'SQLite 文件', cmd: "find / -name '*.db' -o -name '*.sqlite' 2>/dev/null | head -50", parser: 'db.parse_sqlite' }
+        ]} />
+      case 'Web 服务': return <ClassicInspectPage name="Web 服务" sid={active}
+        hint="站点 / 域名绑定 / TLS 检查 —— 读真实配置"
+        tabs={['Web服务', '服务详情', '站点与域名', '服务器TLS证书', '操作记录']}
+        tools={[
+          { label: '重新探测', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'web.parse_listeners_detail' },
+          { label: '进程', cmd: "ps aux | grep -iE 'nginx|apache|httpd|caddy' | grep -v grep", parser: 'web.parse_processes_detail' },
+          { label: 'systemd 单元', cmd: "systemctl list-units --type=service --all --no-pager 2>/dev/null | grep -iE 'nginx|apache|caddy'", parser: 'web.parse_systemd' },
+          { label: '站点配置', cmd: "nginx -T 2>/dev/null | head -200", parser: 'web.parse_nginx_sites' },
+          { label: 'TLS 指令', cmd: "nginx -T 2>/dev/null | grep -iE 'ssl_certificate|ssl_protocols' | head -80", parser: 'web.parse_tls' }
+        ]} />
+      case '网络工具': return <ClassicInspectPage name="网络工具" sid={active} targetLabel="主机 / IP"
+        hint="Ping / 路由追踪 / DNS / 监听端口 —— 目标栏填主机或 IP"
+        tabs={['表格', '原始输出']}
+        tools={[
+          { label: '网络接口', cmd: "ip -br addr 2>/dev/null || ifconfig -a 2>/dev/null",
+            columns: [{ key: 'iface', title: '接口' }, { key: 'addr', title: '地址/掩码' }, { key: 'scope', title: '作用域' }, { key: 'mac', title: 'MAC' }, { key: 'state', title: '状态' }] },
+          { label: '监听服务', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
+          { label: '路由表', cmd: "ip route 2>/dev/null || route -n 2>/dev/null" }
+        ]} />
+      case '安全中心': return <ClassicInspectPage name="安全中心" sid={active}
+        hint="体检结果 / 防火墙 / 证书管理 / 加固建议 —— 只读体检"
+        tabs={['体检结果', '防火墙', '证书管理', '加固建议']}
+        tools={[
+          { label: '重新体检', cmd: "cat /etc/ssh/sshd_config 2>/dev/null", parser: 'sec.parse_kv' },
+          { label: '监听暴露面', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
+          { label: '账号审计', cmd: "cat /etc/passwd 2>/dev/null", parser: 'sec.parse_passwd' },
+          { label: '登录失败', cmd: "last -n 50 2>/dev/null" }
+        ]} />
+      case '系统信息': return <ClassicInspectPage name="系统信息" sid={active}
+        hint="版本 / 负载 / 磁盘 / 进程 TOP"
+        tabs={['磁盘', '进程', '原始输出']}
+        tools={[
+          { label: '版本信息', cmd: "uname -a; cat /etc/os-release 2>/dev/null | head -10" },
+          { label: '负载', cmd: "uptime; free -h 2>/dev/null" },
+          { label: '磁盘', cmd: "df -hT 2>/dev/null" },
+          { label: '进程 TOP', cmd: "ps -eo pid,comm,pcpu,pmem,ppid --sort=-pcpu | head -20" }
+        ]} />
       case '远程管理': return <RemoteConfigPage sid={active} />
       default: return <FeaturePage name={page} sid={active} />
     }

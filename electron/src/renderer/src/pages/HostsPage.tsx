@@ -171,26 +171,60 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
       )}
 
       {form && (
-        <Modal title={form.name ? `编辑 · ${form.name}` : '添加主机'}
-          subtitle="保存后写入加密档案，与经典版完全一致"
+        <Modal title={form.name ? '编辑主机' : '添加主机'} subtitle={form.name ? '编辑主机' : '添加主机'} width={680}
           onClose={() => setForm(null)}
           footer={<>
             <button className="tt-btn tt-btn-ghost" onClick={() => setForm(null)}>取消</button>
-            <button className="tt-btn tt-btn-primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存'}</button>
+            <button className="tt-btn tt-btn-primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '确定'}</button>
           </>}>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="rounded-xl p-4 space-y-3" style={{ background: 'var(--alt)' }}>
+            {/* 经典版 host_form：单列 + 右侧说明 */}
             {([
-              ['name', '名称 *'], ['host', '主机地址 *'], ['port', '端口'], ['user', '用户名'],
-              ['proto', '协议'], ['auth', '认证方式'], ['password', '密码'], ['key_path', '私钥路径'],
-              ['group', '分组'], ['note', '备注']
-            ] as [string, string][]).map(([key, label]) => (
-              <label key={key} className={key === 'note' ? 'col-span-2' : ''}>
+              ['name', '名称 *', '清单里显示的名字，同一名称会覆盖原记录', 'text'],
+              ['proto', '协议', '', 'select:ssh,telnet,local,com,adb,hdc'],
+              ['host', '地址', 'IP 或域名；IPv6 直接写', 'text'],
+              ['port', '端口', '', 'text'],
+              ['user', '用户', '', 'text'],
+              ['os_name', '目标系统', '决定提权方式；留「自动」的话连上后按 uname / ver 认出来并记住', 'select:自动,Linux / Unix,Windows,网络设备,Android'],
+              ['auth', '认证', '', 'select:password,key,agent'],
+              ['key_path', '私钥路径', '留空表示用 SSH 默认密钥或已在 agent 里的密钥', 'text'],
+              ['key_pass', '私钥密码', '', 'password'],
+              ['tags', '标签', '逗号分隔，例如：web，生产，上海', 'text'],
+              ['cred', '凭证', '选了凭证就以凭证为准，上面手填的口令不生效', 'select:不使用凭证（手填口令）'],
+              ['proxy', '代理', '从「代理池」里挑一条链路进来', 'select:直连（不走代理）'],
+            ] as [string, string, string, string][]).map(([key, label, hint, type]) => (
+              <div key={key} className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
                 <span className="text-xs" style={{ color: 'var(--text-dim)' }}>{label}</span>
-                <input value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                  type={key === 'password' ? 'password' : 'text'}
-                  className="tt-input mt-1 w-full" />
-              </label>
+                {type.startsWith('select:')
+                  ? <select value={form[key] || type.split(':')[1].split(',')[0]}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="tt-input !text-xs">
+                      {type.slice(7).split(',').map((v) => <option key={v} value={v === '自动' ? '' : v}>{v}</option>)}
+                    </select>
+                  : <input value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                      type={type === 'password' ? 'password' : 'text'} className="tt-input !text-xs" />}
+                <span className="text-[10px] leading-tight" style={{ color: 'var(--text-mute)' }}>{hint}</span>
+              </div>
             ))}
+            <div className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
+              <span />
+              <label className="flex items-center gap-2 text-xs" style={{ color: 'var(--text)' }}>
+                <input type="checkbox" checked={form.auto_sudo !== '0'} onChange={(e) => setForm({ ...form, auto_sudo: e.target.checked ? '1' : '0' })} />
+                连接后自动提权
+              </label>
+              <span className="text-[10px]" style={{ color: 'var(--text-mute)' }}>类 Unix 执行 sudo -i，交换机 / 路由器进 enable；不勾也能用，写操作时才问密码</span>
+            </div>
+            <div className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
+              <span className="text-xs" style={{ color: 'var(--text-dim)' }}>sudo 密码</span>
+              <input value={form.sudo_pass || ''} onChange={(e) => setForm({ ...form, sudo_pass: e.target.value })}
+                type="password" className="tt-input !text-xs" />
+              <span className="text-[10px]" style={{ color: 'var(--text-mute)' }}>留空表示每次询问</span>
+            </div>
+            <div className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
+              <span className="text-xs" style={{ color: 'var(--text-dim)' }}>分组</span>
+              <input value={form.group || ''} onChange={(e) => setForm({ ...form, group: e.target.value })}
+                className="tt-input !text-xs" />
+              <span className="text-[10px]" style={{ color: 'var(--text-mute)' }}>留空归到「未分组」</span>
+            </div>
           </div>
         </Modal>
       )}
