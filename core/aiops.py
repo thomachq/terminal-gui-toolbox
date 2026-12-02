@@ -332,8 +332,12 @@ def build_context(device: dict | None = None, recent: list[str] | None = None) -
 
 
 def build_messages(question: str, context: str,
-                   history: list[dict] | None = None) -> list[dict]:
-    msgs = [{"role": "system", "content": SYSTEM_PROMPT.format(context=context)}]
+                   history: list[dict] | None = None,
+                   agent_prompt: str = "") -> list[dict]:
+    sys_text = SYSTEM_PROMPT.format(context=context)
+    if agent_prompt and agent_prompt.strip():
+        sys_text += "\n\n# 智能体设定（用户自定义，优先级高于通用约定）\n" + agent_prompt.strip()
+    msgs = [{"role": "system", "content": sys_text}]
     for h in (history or [])[-8:]:
         role = h.get("role")
         if role in ("user", "assistant") and h.get("content"):
@@ -1756,9 +1760,9 @@ class Assistant:
         self.last_usage: dict = {}
 
     def ask(self, question: str, device: dict | None = None,
-            recent: list[str] | None = None) -> dict:
+            recent: list[str] | None = None, agent_prompt: str = "") -> dict:
         ctx = build_context(device, recent)
-        msgs = build_messages(question, ctx, self.history)
+        msgs = build_messages(question, ctx, self.history, agent_prompt=agent_prompt)
         text, usage = make_engine(self.cfg).chat(msgs)
         plan = parse_plan(text)
         self.history.append({"role": "user", "content": question})

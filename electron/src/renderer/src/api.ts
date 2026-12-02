@@ -47,6 +47,16 @@ export const api = {
   health: () => call<{ ok: boolean }>('GET', '/v1/health'),
   sessions: () => call<{ sessions: Session[]; count: number }>('GET', '/v1/sessions'),
   hosts: () => call<{ hosts?: unknown[]; count?: number }>('GET', '/v1/hosts'),
+  hostsProbe: (hosts: Record<string, unknown>[]) =>
+    call<{ results: { name: string; state: string; note: string }[]; count: number }>(
+      'POST', '/v1/tools/hosts/probe', { hosts }),
+  mcpList: () => call<{ servers: { id: string; name: string; enabled: boolean; transport: string }[]; count: number }>(
+    'GET', '/v1/tools/mcp/list'),
+  mcpToggle: (id: string, enabled: boolean) =>
+    call<{ ok: boolean }>('POST', '/v1/tools/mcp/toggle', { id, enabled }),
+  aiPrompt: () => call<{ prompt: string }>('GET', '/v1/tools/ai/prompt'),
+  aiPromptSave: (prompt: string) =>
+    call<{ ok: boolean }>('POST', '/v1/tools/ai/prompt', { prompt }),
   connect: (spec: Record<string, unknown>) =>
     call<{ id: string; device?: Session['device'] }>('POST', '/v1/sessions', spec),
   close: (id: string) => call<{ closed: boolean }>('DELETE', `/v1/sessions/${id}`),

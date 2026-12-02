@@ -1,8 +1,8 @@
 import { Activity, Clock, Cpu, HardDrive, Wifi } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api } from '../api'
+import { api, type Session } from '../api'
 
-export function StatusBar() {
+export function StatusBar({ sessions, active }: { sessions: Session[]; active: string }) {
   const [info, setInfo] = useState<Record<string, unknown> | null>(null)
   useEffect(() => {
     let alive = true
@@ -25,7 +25,13 @@ export function StatusBar() {
   return (
     <div className="shrink-0 h-8 flex items-center gap-5 px-4 text-[11px]"
       style={{ background: 'var(--card)', borderTop: '1px solid var(--border)', color: 'var(--text-dim)' }}>
-      <span className="flex items-center gap-1.5"><Activity size={12} /> fnOS</span>
+      {(() => {
+        const cur = sessions.find((s) => s.id === active)
+        const name = cur?.device?.hostname || cur?.device?.os_name || cur?.note
+        return name ? (
+          <span className="flex items-center gap-1.5"><Activity size={12} /> {String(name)}</span>
+        ) : null
+      })()}
       <span className="flex items-center gap-1.5"><Cpu size={12} /> CPU {cpu != null ? `${cpu}%` : '—'}</span>
       <span className="flex items-center gap-1.5"><HardDrive size={12} /> 内存 {fmtMem(mem)}</span>
       <span className="flex items-center gap-1.5"><Wifi size={12} /> 内核就绪</span>

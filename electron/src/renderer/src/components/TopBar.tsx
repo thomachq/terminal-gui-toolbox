@@ -19,13 +19,13 @@ export function TopBar({ sessions, active, onActive, assistantOpen, onAssistant,
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2 shrink-0">
-          {cur && (
+          {active && cur && (
             <span className="text-[11px] px-2.5 py-1 rounded-full"
               style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>
               ● SSH
             </span>
           )}
-          {cur?.device?.os_name && (
+          {active && cur?.device?.os_name && (
             <span className="text-[11px] px-2.5 py-1 rounded-full max-w-[220px] truncate"
               style={{ background: 'var(--brand-soft)', color: 'var(--brand-deep)' }}
               title={cur.device.os_name}>● {cur.device.os_name}</span>

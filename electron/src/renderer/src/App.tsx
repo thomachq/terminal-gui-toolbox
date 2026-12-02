@@ -185,7 +185,7 @@ export default function App() {
           </div>
         </>)}
       </div>
-      <StatusBar />
+      <StatusBar sessions={sessions} active={active} />
     </div>
   )
 }

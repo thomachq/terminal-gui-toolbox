@@ -107,6 +107,8 @@ TOOLS = [
      "desc": "新增/编辑模型；/model/active 设为当前；DELETE ?id= 删除"},
     {"m": "POST", "path": "/v1/tools/ai/provider",
      "desc": "供应商 CRUD；/provider/endpoint 备用端点；DELETE ?id= 删除"},
+    {"m": "GET", "path": "/v1/tools/ai/prompt", "desc": "读取智能体设定（自定义系统提示词）"},
+    {"m": "POST", "path": "/v1/tools/ai/prompt", "desc": "保存智能体设定，body {prompt}"},
     {"m": "GET", "path": "/v1/tools/api/status",
      "desc": "智能体接入：本地 API 运行状态 / 地址 / 令牌掩码 / 连接池 / 端点"},
     {"m": "POST", "path": "/v1/tools/api/token/rotate",
@@ -117,6 +119,10 @@ TOOLS = [
      "desc": "调白名单 core 函数 {name, args, session?}"},
     {"m": "GET", "path": "/v1/hosts",
      "desc": "本机档案里的设备清单（不含口令），便于按名字连接"},
+    {"m": "POST", "path": "/v1/tools/hosts/probe",
+     "desc": "主机连通探测（纯 TCP 握手，只读不登录），body {hosts:[{name,host,port,proto}]}"},
+    {"m": "GET", "path": "/v1/tools/mcp/list", "desc": "MCP 服务器列表与启用状态"},
+    {"m": "POST", "path": "/v1/tools/mcp/toggle", "desc": "开关 MCP 服务器，body {id,enabled}"},
 ]
 
 
@@ -234,14 +240,41 @@ class ToolKit:
             asst = Assistant(cfg)
             # 前端维护的会话历史（[{role,content}]）喂回 core，保持同一会话上下文
             recent = body.get("recent") or []
+            import json as _json
+            try:
+                _d = _json.loads((self.data_dir / "ai.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                _d = {}
+            _prompt = str(body.get("agent_prompt") or _d.get("agent_prompt") or "")
             plan = asst.ask(q, device={"session": body.get("session") or ""},
                             recent=[str(x.get("content") or "") for x in recent
-                                    if isinstance(x, dict)][-8:])
+                                    if isinstance(x, dict)][-8:],
+                            agent_prompt=_prompt)
             return 200, {"answer": plan.get("analysis") or plan.get("text") or str(plan)[:1200],
                          "usage": plan.get("usage", {}),
                          "commands": plan.get("commands") or [],
                          "done": bool(plan.get("done")),
                          "tokens": asst.tokens}
+        if name == "ai" and parts[1:2] == ["prompt"]:
+            import json as _json
+            from core.aiops import AIConfig
+            p = self.data_dir / "ai.json"
+            if method == "GET":
+                try:
+                    d = _json.loads(p.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    d = {}
+                return 200, {"prompt": str(d.get("agent_prompt") or "")}
+            if method == "POST":
+                try:
+                    d = _json.loads(p.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    d = {}
+                d["agent_prompt"] = str(body.get("prompt") or "")
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(_json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+                return 200, {"ok": True}
+
         if name == "ai" and parts[1:2] == ["key"] and method == "POST":
             # 设置密钥：只写不读，响应里绝不回显
             from core.aiops import AIConfig
@@ -269,6 +302,51 @@ class ToolKit:
             cfg = ApiConfig(self.data_dir / "api.json")
             cfg.rotate()
             return 200, {"ok": True, "token": cfg.token()}  # 只在重置这一刻回传一次新令牌
+
+        # MCP 连接器列表 / 开关（对齐 WorkBuddy「连接器」样式，界面写作 MCP）
+        if name == "mcp" and parts[1:2] == ["list"] and method == "GET":
+            from core.mcp import MCPStore
+            store = MCPStore(self.data_dir / "mcp.json")
+            rows = []
+            for r in store.all():
+                rows.append({"id": str(r.get("id") or ""), "name": str(r.get("name") or r.get("id") or ""),
+                             "enabled": bool(r.get("enabled")), "transport": str(r.get("transport") or "")})
+            return 200, {"servers": rows, "count": len(rows)}
+        if name == "mcp" and parts[1:2] == ["toggle"] and method == "POST":
+            from core.mcp import MCPStore
+            store = MCPStore(self.data_dir / "mcp.json")
+            sid = str(body.get("id") or "")
+            row = store.get(sid)
+            if not row:
+                raise _Fail(404, "找不到这个 MCP 服务器")
+            row["enabled"] = bool(body.get("enabled"))
+            store.upsert(row)
+            return 200, {"ok": True, "id": sid, "enabled": bool(body.get("enabled"))}
+
+        # 主机连通探测（纯 TCP 握手，只读不登录；对齐旧版 hosts_page.probe_host）
+        if name == "hosts" and parts[1:2] == ["probe"] and method == "POST":
+            import socket
+            out = []
+            for rec in (body.get("hosts") or []):
+                if not isinstance(rec, dict):
+                    continue
+                host = str(rec.get("host") or "").strip()
+                proto = str(rec.get("proto") or "ssh").lower()
+                port = rec.get("port")
+                if proto in ("local", ""):
+                    state, note = "ok", "本机"
+                elif not host:
+                    state, note = "none", "未填地址"
+                else:
+                    p = int(port or (8710 if proto == "hdc" else 5555 if proto == "adb"
+                                     else 23 if proto == "telnet" else 22))
+                    try:
+                        with socket.create_connection((host, p), timeout=1.5):
+                            state, note = "ok", "可达"
+                    except OSError as e:
+                        state, note = "bad", "不可达"
+                out.append({"name": str(rec.get("name") or ""), "state": state, "note": note})
+            return 200, {"results": out, "count": len(out)}
 
         # MCP 服务器试连并列出工具
         if name == "mcp" and parts[1:2] == ["try"] and method == "POST":
