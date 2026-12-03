@@ -24,6 +24,7 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<Record<string, string>>({})
   const [tab, setTab] = useState<'hosts' | 'conns'>('hosts')
+  const [groupFilter, setGroupFilter] = useState('')
 
   const load = useCallback(async () => {
     try { const r = await api.storeList<Host>('hosts'); setRows((r.hosts as Host[]) || []) }
@@ -81,6 +82,10 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
     } catch (e) { setErr(String(e)) }
   }
 
+  const toast = (msg: string, ms = 5000) => {
+    setErr(msg)
+    window.setTimeout(() => setErr((cur) => cur === msg ? '' : cur), ms)
+  }
   const connect = async (row: Host) => {
     setErr(''); setBusy(true)
     try {
@@ -91,7 +96,7 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
         device_id: row.device_id, note: row.name
       })
       onConnect(); reloadSessions()
-    } catch (e) { setErr(String(e)) } finally { setBusy(false) }
+    } catch (e) { toast(String(e)) } finally { setBusy(false) }
   }
 
   const cols: Column<Host>[] = [
@@ -105,24 +110,17 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
       <div className="flex items-center gap-1">
         <button className="tt-btn tt-btn-ghost !px-1 !py-0.5 !text-[10px]" onClick={(e) => { e.stopPropagation(); connect(r) }} title="连接"><Cable size={12} /></button>
         <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); setForm({ ...blank, ...r, port: String(r.port || 22) }) }} title="编辑"><Edit3 size={12} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); remove(r) }} title="删除"><Trash2 size={12} /></button>
         <b style={{ color: 'var(--brand-deep)' }}>{r.name}</b>
       </div>
     ) },
-    { key: 'host', title: '地址', render: (r) => `${r.host || ''}:${r.port || ''}` },
-    { key: 'user', title: '用户', width: 100 },
-    { key: 'proto', title: '协议', width: 80 },
-    { key: 'group', title: '分组', width: 100 },
-    { key: 'os_name', title: '系统', render: (r) => String(r.os_name || '—').slice(0, 30) },
-    { key: 'actions', title: '操作', width: 150, render: (r) => (
-      <div className="flex gap-1">
-        <button className="tt-btn tt-btn-ghost !px-2 !py-1" onClick={(e) => { e.stopPropagation(); connect(r) }}
-          title="连接"><Cable size={13} /></button>
-        <button className="tt-btn tt-btn-ghost !px-2 !py-1" onClick={(e) => { e.stopPropagation(); setForm({ ...blank, ...r, port: String(r.port || 22) }) }}
-          title="编辑"><Edit3 size={13} /></button>
-        <button className="tt-btn tt-btn-ghost !px-2 !py-1" onClick={(e) => { e.stopPropagation(); remove(r) }}
-          title="删除"><Trash2 size={13} /></button>
-      </div>
-    ) }
+    { key: 'addr', title: '地址', render: (r) => `${r.host || ''}:${r.port || ''}` },
+    { key: 'os_name', title: '系统', width: 90, render: (r) => String(r.os_name || '—').slice(0, 24) },
+    { key: 'proto', title: '协议', width: 70 },
+    { key: 'group', title: '分组', width: 90 },
+    { key: 'tags', title: '标签', width: 90, render: (r) => String(r.tags || '').slice(0, 24) },
+    { key: 'cred', title: '凭证', width: 70, render: (r) => r.cred ? '● 有' : '—' },
+    { key: 'last_used', title: '最近连接', width: 100, render: (r) => String(r.last_used || '—') }
   ]
 
   return (
@@ -138,6 +136,12 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
           <button className="tt-btn tt-btn-ghost" onClick={localTerminal}><TerminalSquare size={14} /> 本地终端</button>
           <button className="tt-btn tt-btn-ghost" onClick={importHosts}><FileUp size={14} /> 导入主机</button>
           <button className="tt-btn tt-btn-ghost" onClick={probe} disabled={busy}><RefreshCw size={14} /> 检测连通</button>
+          <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className="tt-input !text-xs ml-auto w-32">
+            <option value="">全部分组</option>
+            {Array.from(new Set(rows.map((r) => String(r.group || '未分组')))).filter((g) => g !== '未分组').map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
+          </select>
         </div>
       </div>
       {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
@@ -160,7 +164,7 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
           rows={sessions as unknown as Record<string, unknown>[]} rowKey={(r) => String(r.id)}
           searchKeys={['note', 'id']} />
       ) : (
-      <DataTable columns={cols} rows={rows} rowKey={(r) => r.name}
+      <DataTable columns={cols} rows={groupFilter ? rows.filter((r) => String(r.group || '未分组') === groupFilter) : rows} rowKey={(r) => r.name}
         selectedKey={selected} onRowClick={(r) => setSelected(r.name)}
         searchKeys={['name', 'host', 'user', 'group', 'os_name']}
         toolbar={<>

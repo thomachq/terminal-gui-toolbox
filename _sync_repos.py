@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""五端仓库同步（2026-12-02 新发布链，见 docs/发布链说明.md §13）。
+"""五端仓库同步（2026-12-03 改版，见 docs/发布链说明.md §13）。
 
 顺序：
-  1) 本地 → GitCode + Forgejo（只这两端从本地上行）
-  2) 从 GitCode clone --mirror 到临时目录 → push --mirror 到 CNB / Gitee / GitHub
+  1) 本地 → Forgejo + Gitee（唯一上行，省流量）
+  2) 远端镜像已配：GitCode / CNB 从 Gitee 拉，Gitee 向 GitHub 推镜像
   3) 五端 ls-remote 对账 main / tag SHA
 
 令牌只进 shell 变量，所有输出经脱敏；绝不写进日志/文档/仓库。
@@ -13,10 +13,8 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -91,12 +89,15 @@ def main() -> int:
     toks = {k: token(k) for k in ("gitcode", "forgejo", "gitee", "github", "cnb")}
     print(f"[info] 版本 {ver}；令牌 {len(toks)} 份已读入内存（不外显）")
 
-    primary = ["gitcode", "forgejo"]
-    secondary = ["cnb", "gitee", "github"]
+    # 2026-12-03 改版：本地只推 Forgejo + Gitee 两端。
+    # 远端已配镜像：GitCode / CNB 从 Gitee 拉，Gitee 向 GitHub 推。
+    primary = ["forgejo", "gitee"]
+    remote_mirrors = ["gitcode", "cnb", "github"]
+    all_ends = primary + remote_mirrors
     tag_ref = f"refs/tags/v{ver}:refs/tags/v{ver}"
 
-    # ---- ① 本地 → GitCode + Forgejo
-    print("\n=== phase 1: 本地 → GitCode + Forgejo ===")
+    # ---- ① 本地 → Forgejo + Gitee（唯一上行）
+    print("\n=== phase 1: 本地 → Forgejo + Gitee ===")
     for key in primary:
         u = url(key, toks[key])
         cmd = ["git", "push"]
@@ -105,29 +106,11 @@ def main() -> int:
         rc, out = run(no_credential(cmd + [u, "main", "+" + tag_ref]))
         print(f"[{key}] rc={rc} {out.strip()[-200:]}")
         if rc != 0:
-            print(f"[error] {key} 主推失败，中止（后续镜像无来源）"); return 1
+            print(f"[error] {key} 主推失败，中止（远端镜像无来源）"); return 1
 
-    # ---- ② GitCode → 临时镜像 → CNB / Gitee / GitHub
-    print("\n=== phase 2: GitCode → 临时镜像 → CNB / Gitee / GitHub ===")
-    tmp_root = Path(tempfile.mkdtemp(prefix="ttb_sync_", dir=str(HERE / "_release")))
-    mirror = tmp_root / "gitcode.git"
-    try:
-        rc, out = run(["git", "clone", "--mirror", url("gitcode", toks["gitcode"]), str(mirror)])
-        print(f"[gitcode mirror] rc={rc} {out.strip()[-200:]}")
-        if rc != 0:
-            print("[error] GitCode 镜像克隆失败"); return 1
-        for key in secondary:
-            rc, out = run(no_credential(["git", "push", "--mirror", url(key, toks[key])]), cwd=mirror, timeout=300)
-            print(f"[{key}] rc={rc} {out.strip()[-200:]}")
-            if rc != 0:
-                print(f"[warn] {key} 镜像推送失败，需单独重试")
-    finally:
-        # 临时镜像清理：能删就删，删不掉就留在 _release/_sync_tmp_archive/
-        try:
-            shutil.rmtree(mirror, ignore_errors=True)
-            tmp_root.rmdir()
-        except OSError:
-            pass
+    # ---- ② 等远端镜像追上（GitCode / CNB 从 Gitee 拉；GitHub 由 Gitee 推）
+    print("\n=== phase 2: 等待远端镜像（GitCode/CNB 从 Gitee 拉，Gitee → GitHub）===")
+    print("[info] 远端镜像已配置，本地不再重复上行；对账阶段会核对结果。")
 
     # ---- ③ 对账
     if no_verify:
@@ -138,7 +121,7 @@ def main() -> int:
     # 所以本地也取 tag 对象 SHA 来比；否则会误报 DIFF。
     local_tag = run(["git", "rev-parse", f"v{ver}"])[1].strip()
     ok = True
-    for key in primary + secondary:
+    for key in all_ends:
         u = url(key, toks[key])
         rc, out = run(no_credential(["git", "ls-remote", u,
                                      "refs/heads/main", f"refs/tags/v{ver}"]))
