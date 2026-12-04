@@ -483,10 +483,35 @@ class _Handler(BaseHTTPRequestHandler):
                 # 这里按经典版 _host_apply 的逻辑注入，避免「档案有点但连接总报认证失败」。
                 spec = _apply_profile_creds(app, body)
                 conn = app.pool.open(spec)
-                return 201, {"id": conn.id, "device": conn.summary()["device"],
-                             "protocol": conn.spec.get("protocol", "ssh"),
-                             "note": "用 POST /v1/sessions/<id>/exec 执行命令；"
-                                     "连接会保持，靠 keepalive 保活。"}
+                # 「连接后自动提权」：经典版 do_connect 连上后会调
+                # session.elevate_root(pw) 开一条 sudo -i 持久 shell，终端敲
+                # 的命令才真的跑在 root 上。桥以前漏了这步，用户手敲 sudo -i
+                # 走普通 exec 通道 → 报「a terminal is required to read the
+                # password」，看着就像终端是假的。这里补上，失败不影响连接。
+                elev = None
+                want_elev = bool(spec.get("sudo") or spec.get("elevate")
+                                 or body.get("sudo") or body.get("elevate"))
+                sess = getattr(conn, "session", None)
+                if want_elev and sess and hasattr(sess, "elevate_root"):
+                    try:
+                        pw = str(spec.get("sudo_password") or "")
+                        ok = bool(sess.elevate_root(pw))
+                        detail = ""
+                        if ok and hasattr(sess, "verify_root"):
+                            is_root, detail = sess.verify_root()
+                            ok = bool(is_root)
+                        elev = {"ok": ok,
+                                "method": getattr(sess, "elev_method", "") or "",
+                                "detail": str(detail or getattr(sess, "elev_msg", "") or "")[:200]}
+                    except Exception as e:  # noqa: BLE001
+                        elev = {"ok": False, "detail": str(e)[:200]}
+                out = {"id": conn.id, "device": conn.summary()["device"],
+                       "protocol": conn.spec.get("protocol", "ssh"),
+                       "note": "用 POST /v1/sessions/<id>/exec 执行命令；"
+                               "连接会保持，靠 keepalive 保活。"}
+                if elev is not None:
+                    out["elevation"] = elev
+                return 201, out
             if rest and method == "GET" and len(rest) == 1:
                 return 200, app.pool.get(rest[0]).summary()
             if rest and method == "DELETE" and len(rest) == 1:

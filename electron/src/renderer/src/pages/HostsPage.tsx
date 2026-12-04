@@ -119,7 +119,9 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
         protocol: row.proto || 'ssh', host: row.host || '', port: Number(row.port || 22),
         user: row.user || '', auth: row.auth || 'password',
         com_port: row.com_port, baud: row.baud, parity: row.parity,
-        device_id: row.device_id, note: row.name
+        device_id: row.device_id, note: row.name,
+        // 档案勾了「连接后自动提权」→ 服务端连上后开 sudo -i 持久 shell
+        sudo: row.sudo !== false && row.sudo !== '0' ? '1' : '0'
       })
       onConnect(); reloadSessions()
     } catch (e) { toast(String(e)) } finally { setBusy(false) }

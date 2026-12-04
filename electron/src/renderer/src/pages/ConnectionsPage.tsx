@@ -76,7 +76,9 @@ export function ConnectionsPage({ sessions, activeId, onActive, onConnect, reloa
         user: f.user, auth: f.auth, password: f.password,
         key_path: f.key_path, key_passphrase: f.key_passphrase,
         com_port: f.com_port, baud: Number(f.baud || 115200), parity: f.parity || 'none',
-        device_id: f.device_id || devices[0] || '', note: f.note || 'Electron 外壳'
+        device_id: f.device_id || devices[0] || '', note: f.note || 'Electron 外壳',
+        sudo: f.use_sudo === '1' ? '1' : '0',
+        sudo_password: f.sudo_pass || ''
       })
       setF((old) => ({ ...old, password: '', key_passphrase: '' }))
       onConnect(); reload(); goTerminal()
