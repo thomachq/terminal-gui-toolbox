@@ -39,13 +39,6 @@ def main() -> int:
     d = data_dir()
     crypto_store.set_key_dir(d)
     cfg, _pool, srv = make_default(d)
-    # Electron 用独立端口，绝不与经典版内嵌 API（41483）抢。
-    # 经典版先启动时 41483 归它，Electron 若也用 41483 就会连到经典版的
-    # 旧 API —— 界面上表现为「新版改动全不生效 / 经典版数据没同步」。
-    # 端口由主进程读 stdout 的 port 字段使用，改这里不会让前端连错。
-    bridge_port = str(os.environ.get("TTB_BRIDGE_PORT") or "").strip()
-    if bridge_port.isdigit():
-        cfg.data["port"] = int(bridge_port)  # ApiServer.port 直接读 config.data
     # 部署目录的 api.json 可能是另一份程序用**它自己的密钥**加密的；
     # 这里解不开就必须主动轮换，否则 check_token 永远拿旧密文比对 →
     # 界面上表现为「令牌无效」，而 stdout 里打的是新令牌，两边对不上。
@@ -54,7 +47,28 @@ def main() -> int:
             cfg.rotate()
     except Exception:  # noqa: BLE001
         cfg.rotate()
+    # Electron 用独立端口，绝不与经典版内嵌 API（41483）抢。
+    # ★ 必须在 rotate() 之后改：rotate 会 cfg.save() 写回共享 api.json，
+    #   若之前先改端口，就会把 41484 写进磁盘 —— 经典版下次启动也去占
+    #   41484，又撞车，还把用户的经典版会话搞乱。这里只改内存，不 save。
+    bridge_port = str(os.environ.get("TTB_BRIDGE_PORT") or "").strip()
+    if bridge_port.isdigit():
+        cfg.data["port"] = int(bridge_port)  # ApiServer.port 直接读 config.data
     ok, msg = srv.start()
+    # srv.start() 内部会 config.save() 把内存端口写回共享 api.json ——
+    # 那会把 41484 写进经典版配置。这里把磁盘端口改回经典版的 41483，
+    # 桥自己内存里仍用 41484（srv.port 已绑定，不受影响）。
+    # 只改一个 JSON 字段，不碰经典版进程和它的内存会话。
+    if ok and bridge_port.isdigit():
+        try:
+            _p = d / "api.json"
+            _obj = json.loads(_p.read_text(encoding="utf-8"))
+            if str(_obj.get("port")) == bridge_port:
+                _obj["port"] = 41483
+                _p.write_text(json.dumps(_obj, ensure_ascii=False, indent=2),
+                              encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
     if not ok:
         print(json.dumps({"ok": False, "error": msg}, ensure_ascii=False),
               flush=True)
