@@ -7,6 +7,7 @@ import { Modal } from '../components/Modal'
 type Host = Record<string, unknown> & {
   name: string; host?: string; port?: number; user?: string; proto?: string
   auth?: string; group?: string; note?: string; os_name?: string
+  has_key_passphrase?: boolean; has_password?: boolean; has_sudo_pass?: boolean
 }
 
 type Props = { sessions: Session[]; onConnect: () => void; reloadSessions: () => void }
@@ -29,7 +30,8 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
   // 经典版每个口令框后跟一个「保存」勾，就是这个语义。
   const [saveFlags, setSaveFlags] = useState<Record<string, boolean>>({})
   const openEdit = (r: Host) => {
-    setForm({ ...blank, ...r, port: String(r.port || 22) })
+    const { has_key_passphrase, has_password, has_sudo_pass, ...rest } = r
+    setForm({ ...blank, ...rest, port: String(r.port || 22) } as Record<string, string>)
     setSaveFlags({
       key_passphrase: !!r.has_key_passphrase,
       password: !!r.has_password,
@@ -122,9 +124,10 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
       onConnect(); reloadSessions()
     } catch (e) { toast(String(e)) } finally { setBusy(false) }
   }
-  // 私钥认证且没有凭证：先问口令（经典版在连接表单里也有这一格）
+  // 档案「记住密码」时服务端会自动从 profiles.dat 注入口令，不用再问。
+  // 只有没记住、又没绑凭证的私钥档案才弹口令框。
   const connectWithSecret = (row: Host) => {
-    if (String(row.auth || '') === 'key' && !row.cred_id) {
+    if (String(row.auth || '') === 'key' && !row.cred_id && !row.has_key_passphrase) {
       setPassRow(row); setPassValue(''); return
     }
     connect(row)

@@ -682,8 +682,19 @@ class SSHSession(BaseSession):
                 look_for_keys=(not key_path and not password),
                 **extra,
             )
-        except paramiko.AuthenticationException:
-            raise SessionError("认证失败：检查用户名 / 密码 / 私钥（及私钥口令）")
+        except paramiko.AuthenticationException as e:
+            # 区分两种情况，别让用户对着同一句话瞎猜：
+            #  · 私钥口令错 → load_private_key 早就在上面抛了「私钥密码不对」；
+            #    走到这里说明**私钥已经解开**，是服务端没接受这把公钥/这个用户。
+            #  · 密码认证 → 才是用户名或登录密码的问题。
+            if pkey is not None:
+                fp = ':'.join(f'{b:02x}' for b in pkey.get_fingerprint())
+                raise SessionError(
+                    f"服务端拒绝了公钥认证（{user}@{host}:{port}）。"
+                    f"私钥已成功解开，指纹 {fp[:29]}…；"
+                    f"请确认服务端 authorized_keys 里有这把公钥、用户名与端口和 SSH 客户端一致。"
+                    f"（{e}）")
+            raise SessionError(f"认证失败：用户名或登录密码不对（{user}@{host}:{port}）")
         except (socket.timeout, TimeoutError):
             raise SessionError(f"连接超时：{host}:{port} 不可达或未开 SSH")
         except Exception as e:  # noqa: BLE001

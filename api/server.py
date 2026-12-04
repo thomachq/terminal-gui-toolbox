@@ -208,6 +208,17 @@ def _apply_profile_creds(app, body: dict) -> dict:
                 spec[k] = rec[k]
         if rec.get("proto") and not spec.get("protocol"):
             spec["protocol"] = rec["proto"]
+        # 记住密码：直接取原始档案里的口令。经典版 _host_apply 也是这么做的 ——
+        # 用户不必再手输一遍（那串随机口令根本记不住）。口令只进连接 spec，
+        # 绝不出现在 StoreBridge 的白名单响应里。
+        try:
+            raw_rec = stores.hosts.get(profile)
+        except Exception:  # noqa: BLE001
+            raw_rec = None
+        if raw_rec:
+            for k in ("key_passphrase", "password", "sudo_password"):
+                if not spec.get(k) and raw_rec.get(k):
+                    spec[k] = raw_rec[k]
     cid = str(spec.get("cred_id") or (rec or {}).get("cred_id") or "").strip()
     if cid:
         try:
