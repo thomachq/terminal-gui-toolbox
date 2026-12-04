@@ -25,6 +25,18 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
   const [status, setStatus] = useState<Record<string, string>>({})
   const [tab, setTab] = useState<'hosts' | 'conns'>('hosts')
   const [groupFilter, setGroupFilter] = useState('')
+  // 口令三态：填了且勾保存→落盘；填了没勾→本次不改；留空→不改。
+  // 经典版每个口令框后跟一个「保存」勾，就是这个语义。
+  const [saveFlags, setSaveFlags] = useState<Record<string, boolean>>({})
+  const openEdit = (r: Host) => {
+    setForm({ ...blank, ...r, port: String(r.port || 22) })
+    setSaveFlags({
+      key_passphrase: !!r.has_key_passphrase,
+      password: !!r.has_password,
+      sudo_pass: !!r.has_sudo_pass,
+      enable_pass: !!r.has_sudo_pass,
+    })
+  }
 
   const load = useCallback(async () => {
     try { const r = await api.storeList<Host>('hosts'); setRows((r.hosts as Host[]) || []) }
@@ -34,12 +46,18 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
 
   const save = async () => {
     if (!form) return
-    if (!form.name.trim() || !form.host.trim()) { setErr('名称和主机不能为空'); return }
+    const proto = String(form.proto || 'ssh')
+    if (!form.name.trim()) { setErr('名称不能为空'); return }
+    if (['ssh', 'telnet', 'adb', 'hdc'].includes(proto) && !form.host.trim()
+        && !['adb', 'hdc'].includes(proto)) { setErr('地址不能为空'); return }
     setBusy(true); setErr('')
     try {
-      await api.storeUpsert('hosts', {
-        ...form, port: Number(form.port || 22)
-      })
+      const rec: Record<string, unknown> = { ...form, port: Number(form.port || 22) }
+      // 口令三态：没勾保存就删掉这个字段，保留档案原值；留空也不覆盖。
+      for (const k of ['key_passphrase', 'password', 'sudo_pass', 'enable_pass']) {
+        if (!saveFlags[k] || !String(form[k] || '')) delete rec[k]
+      }
+      await api.storeUpsert('hosts', rec)
       setForm(null); load()
     } catch (e) { setErr(String(e)) } finally { setBusy(false) }
   }
@@ -122,7 +140,7 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
     { key: 'name', title: '名称', width: 150, render: (r) => (
       <div className="flex items-center gap-1">
         <button className="tt-btn tt-btn-ghost !px-1 !py-0.5 !text-[10px]" onClick={(e) => { e.stopPropagation(); connectWithSecret(r) }} title="连接"><Cable size={12} /></button>
-        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); setForm({ ...blank, ...r, port: String(r.port || 22) }) }} title="编辑"><Edit3 size={12} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); openEdit(r) }} title="编辑"><Edit3 size={12} /></button>
         <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); remove(r) }} title="删除"><Trash2 size={12} /></button>
         <b style={{ color: 'var(--brand-deep)' }}>{r.name}</b>
       </div>
@@ -182,7 +200,7 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
         searchKeys={['name', 'host', 'user', 'group', 'os_name']}
         toolbar={<>
           <button className="tt-btn tt-btn-ghost" onClick={load}><RefreshCw size={14} /> 刷新</button>
-          <button className="tt-btn tt-btn-ghost" onClick={() => selected && setForm({ ...blank, ...rows.find((r) => r.name === selected), port: String(rows.find((r) => r.name === selected)?.port || 22) })} disabled={!selected}><Edit3 size={14} /> 编辑</button>
+          <button className="tt-btn tt-btn-ghost" onClick={() => { const r = rows.find((x) => x.name === selected); if (r) openEdit(r) }} disabled={!selected}><Edit3 size={14} /> 编辑</button>
           <button className="tt-btn tt-btn-primary" onClick={() => setForm({ ...blank })}><Plus size={14} /> 添加主机</button>
         </>} />
       )}
@@ -195,53 +213,120 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
             <button className="tt-btn tt-btn-primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '确定'}</button>
           </>}>
           <div className="rounded-xl p-4 space-y-3" style={{ background: 'var(--alt)' }}>
-            {/* 经典版 host_form：单列 + 右侧说明 */}
-            {([
-              ['name', '名称 *', '清单里显示的名字，同一名称会覆盖原记录', 'text'],
-              ['proto', '协议', '', 'select:ssh,telnet,local,com,adb,hdc'],
-              ['host', '地址', 'IP 或域名；IPv6 直接写', 'text'],
-              ['port', '端口', '', 'text'],
-              ['user', '用户', '', 'text'],
-              ['os_name', '目标系统', '决定提权方式；留「自动」的话连上后按 uname / ver 认出来并记住', 'select:自动,Linux / Unix,Windows,网络设备,Android'],
-              ['auth', '认证', '', 'select:password,key,agent'],
-              ['key_path', '私钥路径', '留空表示用 SSH 默认密钥或已在 agent 里的密钥', 'text'],
-              ['key_pass', '私钥密码', '', 'password'],
-              ['tags', '标签', '逗号分隔，例如：web，生产，上海', 'text'],
-              ['cred', '凭证', '选了凭证就以凭证为准，上面手填的口令不生效', 'select:不使用凭证（手填口令）'],
-              ['proxy', '代理', '从「代理池」里挑一条链路进来', 'select:直连（不走代理）'],
-            ] as [string, string, string, string][]).map(([key, label, hint, type]) => (
-              <div key={key} className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
-                <span className="text-xs" style={{ color: 'var(--text-dim)' }}>{label}</span>
-                {type.startsWith('select:')
-                  ? <select value={form[key] || type.split(':')[1].split(',')[0]}
-                      onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="tt-input !text-xs">
-                      {type.slice(7).split(',').map((v) => <option key={v} value={v === '自动' ? '' : v}>{v}</option>)}
-                    </select>
-                  : <input value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                      type={type === 'password' ? 'password' : 'text'} className="tt-input !text-xs" />}
-                <span className="text-[10px] leading-tight" style={{ color: 'var(--text-mute)' }}>{hint}</span>
-              </div>
-            ))}
-            <div className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
-              <span />
-              <label className="flex items-center gap-2 text-xs" style={{ color: 'var(--text)' }}>
-                <input type="checkbox" checked={form.auto_sudo !== '0'} onChange={(e) => setForm({ ...form, auto_sudo: e.target.checked ? '1' : '0' })} />
-                连接后自动提权
-              </label>
-              <span className="text-[10px]" style={{ color: 'var(--text-mute)' }}>类 Unix 执行 sudo -i，交换机 / 路由器进 enable；不勾也能用，写操作时才问密码</span>
-            </div>
-            <div className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
-              <span className="text-xs" style={{ color: 'var(--text-dim)' }}>sudo 密码</span>
-              <input value={form.sudo_pass || ''} onChange={(e) => setForm({ ...form, sudo_pass: e.target.value })}
-                type="password" className="tt-input !text-xs" />
-              <span className="text-[10px]" style={{ color: 'var(--text-mute)' }}>留空表示每次询问</span>
-            </div>
-            <div className="grid grid-cols-[92px_1fr_1fr] items-center gap-3">
-              <span className="text-xs" style={{ color: 'var(--text-dim)' }}>分组</span>
-              <input value={form.group || ''} onChange={(e) => setForm({ ...form, group: e.target.value })}
-                className="tt-input !text-xs" />
-              <span className="text-[10px]" style={{ color: 'var(--text-mute)' }}>留空归到「未分组」</span>
-            </div>
+            {/* 经典版 host_form 规则：协议决定显隐；认证=私钥只问私钥密码，
+                认证=登录密码才问登录密码；提权按目标系统；每个口令框带保存勾 */}
+            {(() => {
+              const proto = String(form.proto || 'ssh')
+              const auth = String(form.auth || 'key')
+              const os = String(form.os_name || form.ostype || '')
+              const unix = /linux|unix|mac|自动|auto/i.test(os) || !os
+              const net = /网络|network|交换机|路由/i.test(os)
+              const win = /windows/i.test(os)
+              const remote = ['ssh', 'telnet', 'adb', 'hdc'].includes(proto)
+              const netdev = ['ssh', 'telnet'].includes(proto)
+              const loginPw = proto === 'telnet' || proto === 'com' || (proto === 'ssh' && auth === 'password')
+              const row = (key: string, label: string, control: React.ReactNode, hint = '') => (
+                <div key={key} className="grid grid-cols-[100px_1fr_1fr] items-center gap-3">
+                  <span className="text-xs" style={{ color: 'var(--text-dim)' }}>{label}</span>
+                  {control}
+                  <span className="text-[10px] leading-tight" style={{ color: 'var(--text-mute)' }}>{hint}</span>
+                </div>
+              )
+              const input = (key: string, type = 'text', hint = '') => row(key,
+                ({ name: '名称 *', host: '地址', port: '端口', user: '用户',
+                   com_port: '串口', baud: '波特率', databits: '数据位', parity: '校验',
+                   stopbits: '停止位', flow: '流控', tool_src: '组件来源',
+                   device_id: '设备序列号', key_path: '私钥路径', key_passphrase: '私钥密码',
+                   password: '登录密码', sudo_pass: 'sudo 密码', enable_pass: 'enable 密码',
+                   tags: '标签' } as Record<string, string>)[key] || key,
+                <div className={`flex items-center gap-1 ${['key_passphrase','password','sudo_pass','enable_pass'].includes(key) ? 'col-span-1' : ''}`}>
+                  <input value={String(form[key] || '')}
+                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                    type={type} className="tt-input !text-xs flex-1" />
+                  {['key_passphrase', 'password', 'sudo_pass', 'enable_pass'].includes(key) && (
+                    <label className="flex items-center gap-0.5 text-[10px] shrink-0" style={{ color: 'var(--text-mute)' }}
+                      title="勾了才加密落盘；不勾只本次输入，不覆盖档案原值">
+                      <input type="checkbox" checked={!!saveFlags[key]}
+                        onChange={(e) => setSaveFlags({ ...saveFlags, [key]: e.target.checked })} />保存
+                    </label>
+                  )}
+                </div>, hint)
+              const sel = (key: string, label: string, opts: [string, string][], hint = '') => row(key, label,
+                <select value={String(form[key] || opts[0][0])} onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                  className="tt-input !text-xs">
+                  {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>, hint)
+
+              return <>
+                {row('name', '名称 *', <input value={form.name || ''}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })} className="tt-input !text-xs" />,
+                  '清单里显示的名字，同一名称会覆盖原记录')}
+                {sel('proto', '协议', [
+                  ['ssh', 'ssh'], ['telnet', 'telnet'], ['local', 'local'],
+                  ['com', 'com'], ['adb', 'adb'], ['hdc', 'hdc']
+                ])}
+                {remote && <>
+                  {input('host', 'text', 'IP 或域名；IPv6 直接写。ADB / HDC 留空＝USB 直连')}
+                  {input('port', 'text', proto === 'ssh' ? '默认 22' : '')}
+                </>}
+                {['ssh', 'telnet', 'com'].includes(proto) && input('user', 'text', 'COM 口可留空（console 免登录时不用填）')}
+                {proto === 'com' && <>
+                  {input('com_port', 'text', '串口名，例如 COM3')}
+                  {sel('baud', '波特率', [['115200','115200'],['9600','9600'],['19200','19200'],['38400','38400'],['57600','57600']])}
+                  {sel('databits', '数据位', [['8','8'],['7','7'],['6','6'],['5','5']])}
+                  {sel('parity', '校验', [['none','无 (N)'],['even','偶 (E)'],['odd','奇 (O)'],['mark','标记 (M)'],['space','空格 (S)']])}
+                  {sel('stopbits', '停止位', [['1','1'],['1.5','1.5'],['2','2']])}
+                  {sel('flow', '流控', [['none','无'],['rtscts','硬件 RTS/CTS'],['xonxoff','软件 XON/XOFF']], 'console 线绝大多数是「无」')}
+                </>}
+                {['adb', 'hdc'].includes(proto) && <>
+                  {sel('tool_src', '组件来源', [['auto','自动（环境变量优先）'],['env','环境变量（PATH）'],['bundled','内置组件']])}
+                  {input('device_id', 'text', '留空＝自动（只有一台设备时）')}
+                </>}
+                {(netdev || proto === 'com') ? sel('os_name', '目标系统', [
+                  ['', '自动'], ['linux', 'Linux / Unix'], ['windows', 'Windows'],
+                  ['network', '网络设备'], ['android', 'Android']
+                ], '决定提权方式；留「自动」连上后按 uname / ver 认出来并记住') : null}
+                {proto === 'ssh' && sel('auth', '认证', [['key', '私钥'], ['password', '登录密码']])}
+                {proto === 'ssh' && auth === 'key' && <>
+                  {row('key_path', '私钥路径',
+                    <div className="flex items-center gap-1">
+                      <input value={String(form.key_path || '')}
+                        onChange={(e) => setForm({ ...form, key_path: e.target.value })}
+                        className="tt-input !text-xs flex-1" />
+                      <button className="tt-btn tt-btn-ghost !px-2 !py-1 !text-[10px]" title="选择私钥"
+                        onClick={() => {
+                          const inp = document.createElement('input')
+                          inp.type = 'file'
+                          inp.onchange = () => { const f = inp.files?.[0]; if (f) setForm({ ...form, key_path: (f as File & { path?: string }).path || f.name }) }
+                          inp.click()
+                        }}>浏览</button>
+                    </div>, '留空表示用 SSH 默认密钥或 agent 里的密钥')}
+                  {input('key_passphrase', 'password', '加密私钥必填；留空＝不改')}
+                </>}
+                {loginPw && input('password', 'password', '填了勾保存会加密存进档案；多台共用建议用凭证管理')}
+                {(unix || net) && proto !== 'adb' && proto !== 'hdc' && <>
+                  <div className="grid grid-cols-[100px_1fr_1fr] items-center gap-3">
+                    <span />
+                    <label className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" checked={String(form.sudo) !== 'false' && String(form.sudo) !== '0'}
+                        onChange={(e) => setForm({ ...form, sudo: e.target.checked ? '1' : '0' })} /> 连接后自动提权
+                    </label>
+                    <span className="text-[10px]" style={{ color: 'var(--text-mute)' }}>类 Unix 执行 sudo -i，交换机进 enable</span>
+                  </div>
+                  {String(form.sudo) !== 'false' && String(form.sudo) !== '0' && unix && input('sudo_pass', 'password', '留空表示每次现问')}
+                  {String(form.sudo) !== 'false' && String(form.sudo) !== '0' && net && input('enable_pass', 'password', '留空表示每次现问')}
+                </>}
+                {proto === 'local' && win && sel('shell', 'Shell', [
+                  ['', '自动'], ['powershell', 'PowerShell'], ['cmd', 'cmd']
+                ])}
+                {row('group', '分组', <input value={form.group || ''}
+                  onChange={(e) => setForm({ ...form, group: e.target.value })} className="tt-input !text-xs" />,
+                  '留空归到「未分组」')}
+                {input('tags', 'text', '逗号分隔，例如：web, 生产, 上海')}
+                {netdev && sel('cred_id', '凭证', [['', '不使用凭证（手填口令）']], '选了凭证就以凭证为准，上面手填的口令不生效')}
+                {netdev && sel('proxy_id', '代理', [['', '直连（不走代理）']], '从「代理池」里挑一条链路进来')}
+              </>
+            })()}
           </div>
         </Modal>
       )}

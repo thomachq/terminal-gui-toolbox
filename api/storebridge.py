@@ -27,7 +27,10 @@ PUBLIC_FIELDS: dict[str, tuple[str, ...]] = {
     "hosts": ("name", "host", "port", "user", "auth", "proto", "note", "group",
               "tags", "cred_id", "proxy_id", "remember", "sudo", "elevate",
               "shell", "ostype", "os_name", "key_path", "com_port", "device_id",
-              "created", "last_used"),
+              "created", "last_used",
+              # 串口 / 调试桥参数：经典版存了但以前白名单漏掉，
+              # 新版编辑表单打开就是空的（用户报「经典版数据没同步」）。
+              "baud", "databits", "parity", "stopbits", "flow", "tool_src"),
     "creds": ("id", "name", "kind", "user", "note", "created"),
     "scripts": ("id", "name", "kind", "desc", "tags", "builtin", "created", "body"),
     "proxies": ("id", "name", "kind", "host", "port", "user", "cred_id",
@@ -76,7 +79,15 @@ class StoreBridge:
         else:
             return s.load()
         keys = PUBLIC_FIELDS.get(entity, ())
-        return [{k: r.get(k) for k in keys if k in r} for r in rows]
+        out = [{k: r.get(k) for k in keys if k in r} for r in rows]
+        if entity == "hosts":
+            # 只回「有没有存过」，绝不回口令明文 —— 编辑表单的「保存」勾据此预选。
+            for dst, src in zip(out, rows):
+                for flag, field in (("has_key_passphrase", "key_passphrase"),
+                                    ("has_password", "password"),
+                                    ("has_sudo_pass", "sudo_password")):
+                    dst[flag] = bool(str(src.get(field) or ""))
+        return out
 
     def get(self, entity: str, key: str) -> dict:
         s = self.store(entity)
@@ -89,7 +100,13 @@ class StoreBridge:
         if row is None:
             raise KeyError(f"找不到 {entity} / {key}")
         keys = PUBLIC_FIELDS.get(entity, ())
-        return {k: row.get(k) for k in keys if k in row}
+        out = {k: row.get(k) for k in keys if k in row}
+        if entity == "hosts":
+            for flag, field in (("has_key_passphrase", "key_passphrase"),
+                                ("has_password", "password"),
+                                ("has_sudo_pass", "sudo_password")):
+                out[flag] = bool(str(row.get(field) or ""))
+        return out
 
     def upsert(self, entity: str, rec: dict) -> dict:
         if entity == "audit":

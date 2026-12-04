@@ -58,7 +58,10 @@ function startBridge(): Promise<BridgeInfo> {
       cwd: repoRoot,
       // 显式告诉桥去读用户真实在用的数据目录（与经典版同一份档案）
       env: { ...process.env, PYTHONIOENCODING: 'utf-8',
-             TB_DATA_DIR: process.env.TTB_DATA_DIR || 'D:\\Tools\\Terminal-GUI-Toolbox\\data' },
+             TB_DATA_DIR: process.env.TTB_DATA_DIR || 'D:\\Tools\\Terminal-GUI-Toolbox\\data',
+             // 独立端口：经典版内嵌 API 固定 41483，两者同端口会互相顶掉，
+             // 前端连到经典版旧 API 就表现为「新版数据/改动全不生效」。
+             TTB_BRIDGE_PORT: '41484' },
       stdio: ['ignore', 'pipe', 'pipe']
     })
     bridge = child

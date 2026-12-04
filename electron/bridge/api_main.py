@@ -39,6 +39,13 @@ def main() -> int:
     d = data_dir()
     crypto_store.set_key_dir(d)
     cfg, _pool, srv = make_default(d)
+    # Electron 用独立端口，绝不与经典版内嵌 API（41483）抢。
+    # 经典版先启动时 41483 归它，Electron 若也用 41483 就会连到经典版的
+    # 旧 API —— 界面上表现为「新版改动全不生效 / 经典版数据没同步」。
+    # 端口由主进程读 stdout 的 port 字段使用，改这里不会让前端连错。
+    bridge_port = str(os.environ.get("TTB_BRIDGE_PORT") or "").strip()
+    if bridge_port.isdigit():
+        cfg.data["port"] = int(bridge_port)  # ApiServer.port 直接读 config.data
     # 部署目录的 api.json 可能是另一份程序用**它自己的密钥**加密的；
     # 这里解不开就必须主动轮换，否则 check_token 永远拿旧密文比对 →
     # 界面上表现为「令牌无效」，而 stdout 里打的是新令牌，两边对不上。
