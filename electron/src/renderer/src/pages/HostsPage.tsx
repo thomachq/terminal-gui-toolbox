@@ -86,10 +86,16 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
     setErr(msg)
     window.setTimeout(() => setErr((cur) => cur === msg ? '' : cur), ms)
   }
-  const connect = async (row: Host) => {
+  const [passRow, setPassRow] = useState<Host | null>(null)
+  const [passValue, setPassValue] = useState('')
+  const connect = async (row: Host, secret = '') => {
     setErr(''); setBusy(true)
     try {
       await api.connect({
+        // profile / cred_id 让服务端从 profiles.dat + creds.dat 注入口令与私钥；
+        // 加密私钥的口令前端手填（档案/桥都不回显 secret）。
+        profile: row.name, cred_id: row.cred_id || '',
+        key_passphrase: secret || undefined,
         protocol: row.proto || 'ssh', host: row.host || '', port: Number(row.port || 22),
         user: row.user || '', auth: row.auth || 'password',
         com_port: row.com_port, baud: row.baud, parity: row.parity,
@@ -97,6 +103,13 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
       })
       onConnect(); reloadSessions()
     } catch (e) { toast(String(e)) } finally { setBusy(false) }
+  }
+  // 私钥认证且没有凭证：先问口令（经典版在连接表单里也有这一格）
+  const connectWithSecret = (row: Host) => {
+    if (String(row.auth || '') === 'key' && !row.cred_id) {
+      setPassRow(row); setPassValue(''); return
+    }
+    connect(row)
   }
 
   const cols: Column<Host>[] = [
@@ -108,7 +121,7 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
     } },
     { key: 'name', title: '名称', width: 150, render: (r) => (
       <div className="flex items-center gap-1">
-        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5 !text-[10px]" onClick={(e) => { e.stopPropagation(); connect(r) }} title="连接"><Cable size={12} /></button>
+        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5 !text-[10px]" onClick={(e) => { e.stopPropagation(); connectWithSecret(r) }} title="连接"><Cable size={12} /></button>
         <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); setForm({ ...blank, ...r, port: String(r.port || 22) }) }} title="编辑"><Edit3 size={12} /></button>
         <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); remove(r) }} title="删除"><Trash2 size={12} /></button>
         <b style={{ color: 'var(--brand-deep)' }}>{r.name}</b>
@@ -232,6 +245,23 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
           </div>
         </Modal>
       )}
+      {passRow && <Modal title={`连接 · ${passRow.name}`} subtitle="私钥已加密，输入私钥口令后连接（口令不落盘、不回显）" width={480}
+        onClose={() => setPassRow(null)}
+        footer={<>
+          <button className="tt-btn tt-btn-ghost" onClick={() => setPassRow(null)}>取消</button>
+          <button className="tt-btn tt-btn-primary" onClick={() => { const r = passRow; setPassRow(null); connect(r, passValue) }} disabled={busy}>连接</button>
+        </>}>
+        <label className="block">
+          <span className="text-xs" style={{ color: 'var(--text-dim)' }}>私钥口令</span>
+          <input type="password" autoFocus value={passValue}
+            onChange={(e) => setPassValue(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { const r = passRow; setPassRow(null); connect(r, passValue) } }}
+            className="tt-input mt-1 w-full !text-xs" placeholder="私钥的 passphrase" />
+        </label>
+        <div className="mt-2 text-[10px]" style={{ color: 'var(--text-mute)' }}>
+          档案 {String(passRow.key_path || '')} · 用户 {String(passRow.user || '')}
+        </div>
+      </Modal>}
     </div>
   )
 }

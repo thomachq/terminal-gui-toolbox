@@ -178,6 +178,55 @@ class ApiConfig:
         }
 
 
+def _apply_profile_creds(app, body: dict) -> dict:
+    """档案 / 凭证 → 连接参数（经典版 pages/hosts_page.py::_host_apply 的后端版）。
+
+    前端只传 profile 名字（或 cred_id），口令/私钥在 creds.dat 里加密存，
+    绝不回显给渲染层 —— 这里在服务端注入，语义与经典版一致：
+      cred.kind=password → password + auth=password
+      cred.kind=key      → key_path + auth=key
+      cred.kind=passphrase → key_passphrase
+      cred.kind=sudo     → sudo_password
+    """
+    spec = dict(body or {})
+    tools = getattr(app, "tools", None)
+    stores = getattr(tools, "stores", None) if tools else None
+    if stores is None:
+        return spec
+    profile = str(spec.get("profile") or spec.get("note") or "").strip()
+    rec = None
+    if profile:
+        try:
+            rec = stores.get("hosts", profile)
+        except Exception:  # noqa: BLE001
+            rec = None
+    if rec:
+        # 档案里的非敏感字段补全（前端只给了名字时尤其重要）
+        for k in ("protocol", "host", "port", "user", "proto", "auth",
+                  "com_port", "baud", "parity", "device_id", "key_path"):
+            if not spec.get(k) and rec.get(k) not in (None, ""):
+                spec[k] = rec[k]
+        if rec.get("proto") and not spec.get("protocol"):
+            spec["protocol"] = rec["proto"]
+    cid = str(spec.get("cred_id") or (rec or {}).get("cred_id") or "").strip()
+    if cid:
+        try:
+            cred = stores.get("creds", cid)
+        except Exception:  # noqa: BLE001
+            cred = None
+        if cred:
+            kind = str(cred.get("kind") or "")
+            sec = str(cred.get("secret") or "")
+            if kind in ("password", "key"):
+                spec["auth"] = kind
+                spec["password" if kind == "password" else "key_path"] = sec
+            elif kind == "passphrase":
+                spec["key_passphrase"] = sec
+            elif kind == "sudo":
+                spec["sudo_password"] = sec
+    return spec
+
+
 # ==================================================================== 服务
 class ApiServer:
     def __init__(self, config: ApiConfig, pool: SessionPool, on_log=None):
@@ -419,7 +468,10 @@ class _Handler(BaseHTTPRequestHandler):
             if not rest and method == "GET":
                 return 200, {"sessions": app.pool.list(), "count": len(app.pool.list())}
             if not rest and method == "POST":
-                conn = app.pool.open(body)
+                # 档案连接：口令/私钥只存在 creds.dat，前端拿不到。
+                # 这里按经典版 _host_apply 的逻辑注入，避免「档案有点但连接总报认证失败」。
+                spec = _apply_profile_creds(app, body)
+                conn = app.pool.open(spec)
                 return 201, {"id": conn.id, "device": conn.summary()["device"],
                              "protocol": conn.spec.get("protocol", "ssh"),
                              "note": "用 POST /v1/sessions/<id>/exec 执行命令；"
