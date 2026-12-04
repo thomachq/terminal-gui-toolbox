@@ -113,9 +113,10 @@ async function createWindow(): Promise<void> {
   })
   const boot = await startBridge()
   info = boot
-  // 标记当前界面为 Electron；页面由渲染进程读 ttb:ui-state 后恢复
+  // 标记当前界面为 Electron，**保留上次页**：无论从哪端切来都要停在同一页。
+  // 以前只有 prev.ui==='classic' 才留 page，从经典版切 Electron 时 page 被清空。
   const prev = readUiState()
-  writeUiState('electron', prev.ui === 'classic' ? prev.page : '')
+  writeUiState('electron', prev.page || '')
   win.loadFile(join(here, '..', 'renderer', 'index.html'))
   if (process.env.TTB_DEV === '1') win.webContents.openDevTools()
 }
@@ -139,7 +140,27 @@ function readUiState(): { ui?: string; page?: string } {
   catch { return {} }
 }
 
+// 中文页名 → 经典版 key（ui_state.page 统一存经典 key，两边才能互认）
+const PAGE_TO_CLASSIC: Record<string, string> = {
+  '连接': 'conn', '终端': 'term', '主机管理': 'hosts', '代理池': 'proxy',
+  '凭证管理': 'cred', '脚本库': 'script', '网络工具': 'tools',
+  '远程管理': 'rmt', '系统信息': 'sys', '文件管理': 'files',
+  '路由表': 'routes', '安全中心': 'sec', 'Docker': 'docker',
+  'Web 服务': 'web', '数据库': 'db', '计划任务': 'cron',
+  '隧道服务': 'vpn', '智能体接入': 'api'
+}
+const toClassicPage = (p: string) => PAGE_TO_CLASSIC[p] || p
+
 ipcMain.handle('ttb:ui-state', () => readUiState())
+ipcMain.handle('ttb:save-page', (_e, page: string) => {
+  const prev = readUiState()
+  nodeFs.mkdirSync(DATA_DIR, { recursive: true })
+  try {
+    nodeFs.writeFileSync(UI_STATE, JSON.stringify({
+      ...prev, ui: 'electron', page: toClassicPage(page), ts: Date.now()
+    }))
+  } catch (e) { console.error('写 ui_state 失败', e) }
+})
 ipcMain.handle('ttb:open-classic', (_e, page?: string) => {
   const candidates = [
     join(repoRoot, 'TerminalToolbox.exe'),

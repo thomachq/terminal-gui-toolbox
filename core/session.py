@@ -61,6 +61,48 @@ def _bad_passphrase(path) -> str:
             "即可，密钥本身不用重新生成。")
 
 
+_LEGACY_ALGO_DONE = False
+
+
+def enable_legacy_ssh_algorithms() -> None:
+    """补回 paramiko 5 默认禁用的旧 host key / KEX 算法。
+
+    小米路由器（dropbear / 老 OpenSSH）只支持 ssh-rsa（SHA-1）和
+    diffie-hellman-group14-sha1。paramiko 5.1 的默认列表把它们全剔了，
+    直连报 `Incompatible ssh peer (no acceptable host key)` —— 系统 ssh
+    客户端能连是因为它还留着这些算法。这里把它们**追加在末尾**（新算法
+    优先），只在本进程生效，不改全局配置、不碰用户密钥。
+    """
+    global _LEGACY_ALGO_DONE
+    if _LEGACY_ALGO_DONE:
+        return
+    try:
+        import paramiko
+        tr = paramiko.Transport
+        keys = list(getattr(tr, "_preferred_keys", ()) or ())
+        for k in ("ssh-rsa", "rsa-sha2-256", "rsa-sha2-512",
+                  "ssh-dss", "ecdsa-sha2-nistp256"):
+            if k not in keys:
+                keys.append(k)
+        tr._preferred_keys = tuple(keys)
+
+        kex = list(getattr(tr, "_preferred_kex", ()) or ())
+        for k in ("diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1",
+                  "diffie-hellman-group1-sha1", "diffie-hellman-group-exchange-sha1"):
+            if k not in kex:
+                kex.append(k)
+        tr._preferred_kex = tuple(kex)
+
+        ciphers = list(getattr(tr, "_preferred_ciphers", ()) or ())
+        for c in ("aes128-cbc", "3des-cbc"):
+            if c not in ciphers:
+                ciphers.append(c)
+        tr._preferred_ciphers = tuple(ciphers)
+        _LEGACY_ALGO_DONE = True
+    except Exception:  # noqa: BLE001  老版本 paramiko 没这些属性就算了
+        _LEGACY_ALGO_DONE = True
+
+
 def load_private_key(path: str, passphrase: str | None = None):
     """读私钥，返回 paramiko.PKey。**口令一律转成 bytes 再交给 paramiko。**
 
@@ -617,6 +659,7 @@ class SSHSession(BaseSession):
                 timeout: int = 15) -> None:
         import paramiko
 
+        enable_legacy_ssh_algorithms()  # 小米路由器等旧设备（ssh-rsa / sha1 KEX）
         self.close()
         cli = paramiko.SSHClient()
         cli.set_missing_host_key_policy(paramiko.AutoAddPolicy())

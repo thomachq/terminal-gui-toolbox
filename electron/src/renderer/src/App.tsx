@@ -47,12 +47,21 @@ export default function App() {
     const d = localStorage.getItem('ttb-theme') === 'dark'
     setDark(d); applyTheme(d ? DARK : LIGHT)
   }, [])
-  // 从经典版切回时恢复上次所在页（切换只保留一个窗口，但状态不丢）
+  // 从经典版切回时恢复上次所在页（ui_state.page 统一存经典 key）
+  const CLASSIC_TO_PAGE: Record<string, string> = {
+    conn: '连接', term: '终端', hosts: '主机管理', proxy: '代理池', cred: '凭证管理',
+    script: '脚本库', tools: '网络工具', rmt: '远程管理', sys: '系统信息',
+    files: '文件管理', routes: '路由表', sec: '安全中心', docker: 'Docker',
+    web: 'Web 服务', db: '数据库', cron: '计划任务', vpn: '隧道服务', api: '智能体接入'
+  }
   useEffect(() => {
     window.ttb.uiState?.().then((s) => {
-      if (s?.page && (ALL_PAGES as readonly string[]).includes(s.page)) setPage(s.page as Page)
+      const want = s?.page ? (CLASSIC_TO_PAGE[s.page] || s.page) : ''
+      if (want && (ALL_PAGES as readonly string[]).includes(want)) setPage(want as Page)
     }).catch(() => {})
   }, [])
+  // 运行中切页即写状态，经典版切回来才能停在同一页
+  useEffect(() => { window.ttb.savePage?.(page).catch(() => {}) }, [page])
 
   useEffect(() => {
     window.ttb.onMenu((action) => {

@@ -889,6 +889,10 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
 
     def _show(self, key: str):
         key = NAV_ALIAS.get(key, key)
+        # 切页即写状态：新版↔经典版互切才能停在同一页。
+        # 以前只在启动时写一次，运行中切页永远不同步（R-028 反馈）。
+        uiswitch.write("classic", key,
+                       active_sid=self.sessions.active_id if hasattr(self, "sessions") else "")
         # 日志不再是页签：--page log 或者旧脚本点「日志管理」都走这条
         if key == "log":
             self.log_dock_open()
@@ -3734,7 +3738,14 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             if key in self._term_panes:
                 self.tabbar.select(key)
             else:
-                self.term_embed(live)      # 独立窗口 → 收回页签
+                # 独立窗口还活着：只拉到前台，绝不能 term_embed() ——
+                # 那会 destroy() 窗口，用户看到的就是「点终端→窗口一闪就没了」。
+                # 收回页签是页签上 ⧉ 的显式动作，不是 open_terminal 的职责。
+                try:
+                    live.lift()
+                    live.focus_force()
+                except Exception:  # noqa: BLE001  窗口正在销毁时忽略
+                    self._term_forget(key)
         else:
             self._term_add_tab(key)
         if sid:
@@ -5211,9 +5222,10 @@ def main():
     app = ToolboxApp()
     # 界面切换：标记当前为经典版；若上次从 Electron 切回，恢复当时的页面
     _prev_ui = uiswitch.read()
-    uiswitch.write("classic", _prev_ui.get("page", "") if _prev_ui.get("ui") == "electron" else "")
-    if _prev_ui.get("ui") == "electron" and _prev_ui.get("page") in app._pages:
-        app.after(200, lambda p=_prev_ui["page"]: app.nav.select(p))
+    _want_page = uiswitch.to_classic_page(_prev_ui.get("page", ""))
+    uiswitch.write("classic", _want_page, active_sid=_prev_ui.get("active_sid", ""))
+    if _want_page in app._pages:
+        app.after(200, lambda p=_want_page: app.nav.select(p))
     if "--page" in sys.argv:
         i = sys.argv.index("--page")
         if i + 1 < len(sys.argv):

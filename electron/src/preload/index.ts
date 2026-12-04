@@ -6,8 +6,9 @@ contextBridge.exposeInMainWorld('ttb', {
   config: (): Promise<Config> => ipcRenderer.invoke('ttb:config'),
   openClassic: (page?: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('ttb:open-classic', page),
-  uiState: (): Promise<{ ui?: string; page?: string }> =>
+  uiState: (): Promise<{ ui?: string; page?: string; active_sid?: string }> =>
     ipcRenderer.invoke('ttb:ui-state'),
+  savePage: (page: string): Promise<void> => ipcRenderer.invoke('ttb:save-page', page),
   onMenu: (fn: (action: string) => void): void => {
     ipcRenderer.on('ttb:menu', (_e, action) => fn(String(action)))
   }

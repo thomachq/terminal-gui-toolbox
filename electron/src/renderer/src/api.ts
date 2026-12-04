@@ -12,7 +12,8 @@ declare global {
     ttb: {
       config: () => Promise<Config>
       openClassic: (page?: string) => Promise<{ ok: boolean; error?: string }>
-      uiState: () => Promise<{ ui?: string; page?: string }>
+      uiState: () => Promise<{ ui?: string; page?: string; active_sid?: string }>
+      savePage: (page: string) => Promise<void>
       onMenu: (fn: (action: string) => void) => void
     }
   }
