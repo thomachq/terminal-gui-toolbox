@@ -8,12 +8,13 @@ export type Column<T> = {
 
 type Props<T> = {
   columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string
-  onRowClick?: (row: T) => void; selectedKey?: string; searchKeys?: string[]
+  onRowClick?: (row: T) => void; onRowDoubleClick?: (row: T) => void
+  selectedKey?: string; searchKeys?: string[]
   toolbar?: React.ReactNode; height?: number
 }
 
 export function DataTable<T extends Record<string, unknown>>({
-  columns, rows, rowKey, onRowClick, selectedKey, searchKeys = [], toolbar, height = 520
+  columns, rows, rowKey, onRowClick, onRowDoubleClick, selectedKey, searchKeys = [], toolbar, height = 520
 }: Props<T>) {
   const [q, setQ] = useState('')
   const [widths, setWidths] = useState<Record<string, number>>({})
@@ -79,7 +80,7 @@ export function DataTable<T extends Record<string, unknown>>({
             {filtered.map((row) => {
               const key = rowKey(row)
               return (
-                <tr key={key} onClick={() => onRowClick?.(row)}
+                <tr key={key} onClick={() => onRowClick?.(row)} onDoubleClick={() => onRowDoubleClick?.(row)}
                   className={onRowClick ? 'cursor-pointer' : ''}
                   style={{ background: key === selectedKey ? 'var(--brand-soft)' : 'transparent',
                     borderBottom: '1px solid var(--border)' }}>

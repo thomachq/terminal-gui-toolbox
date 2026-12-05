@@ -57,6 +57,12 @@ REGISTRY: dict[str, tuple[str, str, bool, str]] = {
     "web.set_nginx_names":   ("webstack", "set_nginx_names", False, "改 nginx 站点域名（生成配置）"),
     "web.set_apache_names":  ("webstack", "set_apache_names", False, "改 apache 站点域名（生成配置）"),
     "web.site_dump_cmd":     ("webstack", "site_dump_cmd", False, "站点配置读取命令"),
+    # ---- 防火墙写操作（经典版 firewall_page 同款） ----
+    "fw.detect_backend":     ("firewall", "detect_backend", False, "探测防火墙后端"),
+    "fw.backend_class":      ("firewall", "backend_class", False, "按 key 取后端类"),
+    "fw.plan":               ("firewall", "plan", False, "生成防火墙规则命令"),
+    "fw.apply":              ("firewall", "apply", True,  "执行防火墙规则变更（需 session）"),
+    "fw.undo_cmds":          ("firewall", "undo_cmds", False, "生成防火墙撤销命令"),
     # ---- 计划任务写操作（经典版 cron_page 同款：先生成文本，再写回） ----
     "cron.toggle_raw":       ("cronjob", "toggle_raw", False, "启停一条任务（返回新文本）"),
     "cron.remove_raw":       ("cronjob", "remove_raw", False, "删除一条任务（返回新文本）"),
