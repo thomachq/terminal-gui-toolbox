@@ -164,15 +164,19 @@ export default function App() {
         tabs={['表格', '原始输出']}
         cards={[
           { title: '目标', hint: '主机 / IP — 留空则对本机执行', tools: [
-            { label: 'Ping 测试', cmd: "ping -c 4", columns: [{ key: 'seq', title: '序号' }, { key: 'rtt', title: '往返 (ms)' }, { key: 'result', title: '结果' }] },
-            { label: '路由追踪', cmd: "traceroute", columns: [{ key: 'hop', title: '跳' }, { key: 'node', title: '节点' }, { key: 'rtt', title: 'RTT (ms)' }, { key: 'raw', title: '原始' }] },
-            { label: 'IP 地址', cmd: "ip -br addr 2>/dev/null || ifconfig -a 2>/dev/null",
-              columns: [{ key: 'iface', title: '接口' }, { key: 'addr', title: '地址/掩码' }, { key: 'scope', title: '作用域' }, { key: 'mac', title: 'MAC' }, { key: 'state', title: '状态' }] },
-            { label: '路由表', cmd: "ip route 2>/dev/null || route -n 2>/dev/null",
-              columns: [{ key: 'dst', title: '目标网段' }, { key: 'gw', title: '网关' }, { key: 'iface', title: '接口' }, { key: 'metric', title: '跃点' }, { key: 'type', title: '类型' }] },
+            { label: 'Ping 测试', cmd: "ping -c 4", parser: 'net.ping_series',
+              columns: [{ key: 'seq', title: '序号' }, { key: 'rtt', title: '往返 (ms)' }] },
+            { label: '路由追踪', cmd: "traceroute", parser: 'net.traceroute_rows',
+              columns: [{ key: 'hop', title: '跳' }, { key: 'host', title: '节点' }, { key: 'avg', title: 'RTT (ms)' }, { key: 'raw', title: '原始' }] },
+            { label: 'IP 地址', cmd: "ip -4 addr show 2>/dev/null || ifconfig",
+              parser: 'net.ip_table', parserArgs: { session_label: '' },
+              columns: [{ key: 'iface', title: '接口' }, { key: 'cidr', title: '地址 / 掩码' }, { key: 'scope', title: '作用域' }, { key: 'mac', title: 'MAC' }, { key: 'state', title: '状态' }] },
+            { label: '路由表', cmd: "ip route 2>/dev/null || netstat -rn", parser: 'net.route_table',
+              columns: [{ key: 'dst', title: '目标网段' }, { key: 'gateway', title: '网关' }, { key: 'dev', title: '接口 / 出站' }, { key: 'metric', title: '跃点' }, { key: 'proto', title: '类型' }] },
             { label: '监听端口', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners',
               columns: [{ key: 'proto', title: '协议' }, { key: 'addr', title: '监听地址' }, { key: 'port', title: '端口' }, { key: 'proc', title: '进程 / PID' }, { key: 'state', title: '状态' }] },
-            { label: 'DNS 配置', cmd: "cat /etc/resolv.conf 2>/dev/null", columns: [{ key: 'type', title: '类型' }, { key: 'value', title: '值' }] }
+            { label: 'DNS 配置', cmd: "cat /etc/resolv.conf 2>/dev/null", parser: 'net.dns_rows',
+              columns: [{ key: 'kind', title: '类型' }, { key: 'value', title: '值' }] }
           ] },
           { title: '输出', hint: '表格是解析后的视图，原始回显随时可切回', tools: [] }
         ]} />

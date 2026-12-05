@@ -5,6 +5,7 @@ import { DataTable, type Column } from '../components/DataTable'
 
 export type ToolSpec = {
   label: string; cmd: string; parser?: string; argKey?: string
+  parserArgs?: Record<string, unknown>
   columns?: { key: string; title: string; width?: number }[]
 }
 export type CardSpec = {
@@ -54,7 +55,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
       const text = res.out || ''
       setRaw(text)
       if (c.parser) {
-        const r = await api.core<unknown[]>(c.parser, { [c.argKey || 'text']: text })
+        const r = await api.core<unknown[]>(c.parser, { ...(c.parserArgs || {}), [c.argKey || 'text']: text })
         const list = Array.isArray(r.result) ? r.result : []
         setRows(list.map((x, i) => ({ ...(x as Record<string, unknown>), __i: i })))
       } else {

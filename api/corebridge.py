@@ -74,6 +74,12 @@ REGISTRY: dict[str, tuple[str, str, bool, str]] = {
     "db.parse_ps":           ("dbscan", "parse_ps", False, "解析数据库进程"),
     "sys.disk_table":        ("parsers", "disk_table", False, "解析 df 磁盘表（经典版系统信息）"),
     "sys.proc_table":        ("parsers", "proc_table", False, "解析 ps 进程表（经典版系统信息）"),
+    # 经典版网络工具（app.py do_tool）用的同一批解析器
+    "net.ip_table":          ("parsers", "ip_table", False, "解析网络接口（经典版网络工具）"),
+    "net.route_table":       ("parsers", "route_table", False, "解析路由表"),
+    "net.ping_series":       ("parsers", "ping_series", False, "解析 ping 结果"),
+    "net.traceroute_rows":   ("parsers", "traceroute_rows", False, "解析路由追踪"),
+    "net.dns_rows":          ("parsers", "dns_rows", False, "解析 DNS 配置"),
     "db.kind_of":            ("dbscan", "kind_of", False, "识别数据库类型"),
     "db.parse_listeners":    ("dbscan", "parse_listeners", False, "解析数据库监听"),
     "db.merge_services":     ("dbscan", "merge_services", False, "合并进程与监听"),
