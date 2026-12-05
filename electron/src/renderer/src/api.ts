@@ -14,6 +14,7 @@ declare global {
       openClassic: (page?: string) => Promise<{ ok: boolean; error?: string }>
       uiState: () => Promise<{ ui?: string; page?: string; active_sid?: string }>
       savePage: (page: string) => Promise<void>
+      trayState: (state: string) => Promise<void>
       onMenu: (fn: (action: string) => void) => void
     }
   }

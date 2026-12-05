@@ -79,6 +79,9 @@ export default function App() {
       setSessions(r.sessions || [])
       setActive((old) => old && (r.sessions || []).some((s) => s.id === old)
         ? old : (r.sessions?.[0]?.id || ''))
+      // 托盘菜单里的状态行跟着连接走（经典版 _conn_summary 同款）
+      const cur = (r.sessions || []).find((s) => s.id === active)
+      window.ttb.trayState?.(cur ? (cur.device?.hostname || cur.note || '已连接') : '未连接').catch(() => {})
     } catch { /* 桥掉了就留着上次列表 */ }
   }, [])
 

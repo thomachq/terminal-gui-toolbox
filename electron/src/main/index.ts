@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import nodeFs, { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu, nativeImage } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Tray } from 'electron'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -28,6 +28,9 @@ const appIcon = existsSync(appIconPath) ? nativeImage.createFromPath(appIconPath
 type BridgeInfo = { ok: boolean; port: number; token: string; message?: string; error?: string }
 let bridge: ChildProcess | null = null
 let info: BridgeInfo | null = null
+let tray: Tray | null = null
+let mainWin: BrowserWindow | null = null
+let trayConnState = '未连接'
 
 function pythonExe(): string {
   if (process.env.TTB_PYTHON) return process.env.TTB_PYTHON
@@ -121,10 +124,44 @@ async function createWindow(): Promise<void> {
   const prev = readUiState()
   writeUiState('electron', prev.page || '')
   win.loadFile(join(here, '..', 'renderer', 'index.html'))
+  mainWin = win
+  win.on('closed', () => { if (mainWin === win) mainWin = null })
   if (process.env.TTB_DEV === '1') win.webContents.openDevTools()
+  createTray()
+}
+
+/** 经典版托盘（ui/tray.py）：常驻图标 + 右键菜单 + 双击显示主窗口。 */
+function createTray(): void {
+  if (tray || !appIcon) return
+  try {
+    tray = new Tray(appIcon)
+    tray.setToolTip('Terminal GUI Toolbox')
+    tray.setContextMenu(buildTrayMenu())
+    tray.on('double-click', showMainWindow)
+    tray.on('click', showMainWindow)
+  } catch (e) { console.error('托盘启动失败', e); tray = null }
+}
+function showMainWindow(): void {
+  if (!mainWin || mainWin.isDestroyed()) { createWindow().catch(() => {}); return }
+  mainWin.show(); mainWin.focus()
+}
+function buildTrayMenu(): Menu {
+  return Menu.buildFromTemplate([
+    { label: '显示主窗口', click: showMainWindow },
+    { type: 'separator' },
+    { label: `状态：${trayConnState}`, enabled: false },
+    { type: 'separator' },
+    { label: '隐藏到托盘', click: () => mainWin?.hide() },
+    { label: '退出', click: () => { app.exit(0) } }
+  ])
 }
 
 ipcMain.handle('ttb:config', () => info)
+// 渲染进程连接状态变化时更新托盘菜单里的状态行
+ipcMain.handle('ttb:tray-state', (_e, state: string) => {
+  trayConnState = String(state || '未连接').slice(0, 40)
+  tray?.setContextMenu(buildTrayMenu())
+})
 
 // 与经典版共用的窗口状态：切换时只保留一个窗口，但把「当前页 / 当前界面」落盘，
 // 另一边启动后据此恢复。数据目录与桥一致：D:\Tools\Terminal-GUI-Toolbox\data。
@@ -233,4 +270,7 @@ app.on('window-all-closed', () => {
   stopBridge()
   if (process.platform !== 'darwin') app.quit()
 })
-app.on('before-quit', stopBridge)
+app.on('before-quit', () => {
+  stopBridge()
+  tray?.destroy(); tray = null
+})
