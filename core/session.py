@@ -117,9 +117,54 @@ def enable_legacy_ssh_algorithms() -> None:
             from cryptography.hazmat.primitives import hashes as _h
             hashes["ssh-rsa"] = _h.SHA1
             paramiko.RSAKey.HASHES = hashes
+
+        # ★ 公钥**签名**算法（和上面的 host key 算法是两码事！）
+        # paramiko 的 _finalize_pubkey_algorithm 从 transport.preferred_pubkeys
+        # 里挑第一个 RSA 算法来签名；服务端（dropbear/小米路由器）不发
+        # server-sig-algs，于是它默认用 rsa-sha2-512 —— 老设备只认 ssh-rsa
+        # 签名，就报"服务端拒绝了公钥认证"（即便私钥已解开、指纹正确）。
+        # 这里把 ssh-rsa 加进签名列表；是否提到首位由下面按对端 host key
+        # 算法决定（见 _prefer_legacy_sign_if_needed）。
+        pub = list(getattr(tr, "_preferred_pubkeys", ()) or ())
+        if "ssh-rsa" not in pub:
+            pub.append("ssh-rsa")
+        tr._preferred_pubkeys = tuple(pub)
         _LEGACY_ALGO_DONE = True
     except Exception:  # noqa: BLE001  老版本 paramiko 没这些属性就算了
         _LEGACY_ALGO_DONE = True
+
+
+def _prefer_legacy_sign_if_needed(host: str, port: int, timeout: int) -> None:
+    """探测对端 host key 算法；若只支持 ssh-rsa，就把它提到签名列表首位。
+
+    小米路由器 / 老 dropbear：host key 只有 ssh-rsa，也不发 server-sig-algs，
+    paramiko 会拿 rsa-sha2-512 给公钥签名 → 服务端拒绝（报"服务端拒绝了
+    公钥认证"，私钥其实解开了）。只在探测确认对端是 ssh-rsa 时才降级，
+    现代服务器仍用 rsa-sha2-512/256，不无谓削弱安全性。探测只做 KEX，
+    不认证、不输口令，失败就保持默认（不影响正常连接）。
+    """
+    import socket
+    import paramiko
+    tr = None
+    try:
+        sock = socket.create_connection((host, int(port)), timeout=timeout)
+        tr = paramiko.Transport(sock)
+        tr.connect()
+        hk = getattr(tr, "host_key_type", "") or ""
+        if hk == "ssh-rsa":
+            pub = list(getattr(paramiko.Transport, "_preferred_pubkeys", ()) or ())
+            if "ssh-rsa" in pub:
+                pub.remove("ssh-rsa")
+            pub.insert(0, "ssh-rsa")   # 首个 RSA 算法 → _finalize_pubkey_algorithm 选它
+            paramiko.Transport._preferred_pubkeys = tuple(pub)
+    except Exception:  # noqa: BLE001  探测失败不影响主连接
+        pass
+    finally:
+        try:
+            if tr is not None:
+                tr.close()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def load_private_key(path: str, passphrase: str | None = None):
@@ -679,6 +724,8 @@ class SSHSession(BaseSession):
         import paramiko
 
         enable_legacy_ssh_algorithms()  # 小米路由器等旧设备（ssh-rsa / sha1 KEX）
+        if key_path:
+            _prefer_legacy_sign_if_needed(host, port, timeout)  # 老设备公钥签名降级
         self.close()
         cli = paramiko.SSHClient()
         cli.set_missing_host_key_policy(paramiko.AutoAddPolicy())
