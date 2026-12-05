@@ -98,6 +98,25 @@ def enable_legacy_ssh_algorithms() -> None:
             if c not in ciphers:
                 ciphers.append(c)
         tr._preferred_ciphers = tuple(ciphers)
+
+        # ★ 关键：paramiko 5.1 把 ssh-rsa（SHA-1）从 _key_info 里**删掉**了。
+        # 只加进 _preferred_keys 是不够的 —— 协商选中 ssh-rsa 后，
+        # _verify_key() 会 `self._key_info[self.host_key_type]` 抛 KeyError:'ssh-rsa'
+        # （用户看到的就是这个报错）。这里把 RSAKey 注册回 SSH_RSA 的键名。
+        info = dict(getattr(tr, "_key_info", {}) or {})
+        for name, cls in (("ssh-rsa", paramiko.RSAKey),
+                          ("rsa-sha2-256", paramiko.RSAKey),
+                          ("rsa-sha2-512", paramiko.RSAKey)):
+            info.setdefault(name, cls)
+        tr._key_info = info
+        # 还得给 RSAKey.HASHES 补回 ssh-rsa → SHA1：否则即便注册了 key 类型，
+        # verify_ssh_sig() 也因 `sig_algorithm not in HASHES` 直接返回 False，
+        # 报「Signature verification (ssh-rsa) failed」。
+        hashes = dict(getattr(paramiko.RSAKey, "HASHES", {}) or {})
+        if "ssh-rsa" not in hashes:
+            from cryptography.hazmat.primitives import hashes as _h
+            hashes["ssh-rsa"] = _h.SHA1
+            paramiko.RSAKey.HASHES = hashes
         _LEGACY_ALGO_DONE = True
     except Exception:  # noqa: BLE001  老版本 paramiko 没这些属性就算了
         _LEGACY_ALGO_DONE = True
