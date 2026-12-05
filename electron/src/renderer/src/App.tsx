@@ -126,50 +126,82 @@ export default function App() {
       case '隧道服务': return <VpnPage sid={active} />
       case '智能体接入': return <AgentPage />
       case '数据库': return <ClassicInspectPage name="数据库" sid={active}
-        hint="Web 服务 / 数据库诊断：真实探测，不伪造数据"
-        tabs={['体检结果', '服务详情', '原始输出']}
-        tools={[
-          { label: '识别进程', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis' | grep -v grep", parser: 'db.kind_of',
-            columns: [{ key: 'name', title: '数据库' }, { key: 'kind', title: '类型' }] },
-          { label: '监听端口', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
-          { label: 'SQLite 文件', cmd: "find / -name '*.db' -o -name '*.sqlite' 2>/dev/null | head -50", parser: 'db.parse_sqlite' }
+        hint="ps + 端口 + 服务名三方对照 · 探测不需要口令"
+        tabs={['体检结果', '实例详情', '巡检', '结果']}
+        cards={[
+          { title: '数据库实例', tools: [
+            { label: '重新探测', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis|mongod' | grep -v grep", parser: 'db.parse_ps' },
+          ] },
+          { title: '实例详情', tools: [], kv: [{ key: 'label', label: '标签' }, { key: 'kind', label: '类型' }, { key: 'port', label: '端口' }] },
+          { title: '巡检', hint: '只读查询 · 备份单独确认', tools: [
+            { label: '连接测试', cmd: "mysql --version 2>/dev/null || psql --version 2>/dev/null || redis-cli --version 2>/dev/null" },
+            { label: '列出数据库', cmd: "ps aux | grep -iE 'mysql|postgres|redis' | grep -v grep", parser: 'db.parse_ps' },
+            { label: '运行状态', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
+            { label: 'SQLite 文件', cmd: "find / -name '*.db' -o -name '*.sqlite' 2>/dev/null | head -50", parser: 'db.parse_sqlite' }
+          ] }
         ]} />
       case 'Web 服务': return <ClassicInspectPage name="Web 服务" sid={active}
-        hint="站点 / 域名绑定 / TLS 检查 —— 读真实配置"
+        hint="探测到的每个服务单独管理，下拉切换"
         tabs={['Web服务', '服务详情', '站点与域名', '服务器TLS证书', '操作记录']}
-        tools={[
-          { label: '重新探测', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'web.parse_listeners_detail' },
-          { label: '进程', cmd: "ps aux | grep -iE 'nginx|apache|httpd|caddy' | grep -v grep", parser: 'web.parse_processes_detail' },
-          { label: 'systemd 单元', cmd: "systemctl list-units --type=service --all --no-pager 2>/dev/null | grep -iE 'nginx|apache|caddy'", parser: 'web.parse_systemd' },
-          { label: '站点配置', cmd: "nginx -T 2>/dev/null | head -200", parser: 'web.parse_nginx_sites' },
-          { label: 'TLS 指令', cmd: "nginx -T 2>/dev/null | grep -iE 'ssl_certificate|ssl_protocols' | head -80", parser: 'web.parse_tls' }
+        cards={[
+          { title: 'Web 服务', tools: [
+            { label: '重新探测', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'web.parse_listeners_detail' },
+            { label: '进程', cmd: "ps aux | grep -iE 'nginx|apache|httpd|caddy' | grep -v grep", parser: 'web.parse_processes_detail' },
+            { label: 'systemd 单元', cmd: "systemctl list-units --type=service --all --no-pager 2>/dev/null | grep -iE 'nginx|apache|caddy'", parser: 'web.parse_systemd' },
+            { label: '站点配置', cmd: "nginx -T 2>/dev/null | head -200", parser: 'web.parse_nginx_sites' },
+            { label: 'TLS 指令', cmd: "nginx -T 2>/dev/null | grep -iE 'ssl_certificate|ssl_protocols' | head -80", parser: 'web.parse_tls' }
+          ] },
+          { title: '服务详情', tools: [], kv: [{ key: 'type', label: '类型' }, { key: 'version', label: '版本' }, { key: 'status', label: '状态' }, { key: 'port', label: '监听端口' }, { key: 'unit', label: '服务单元' }, { key: 'user', label: '运行用户' }, { key: 'conf', label: '配置文件' }, { key: 'root', label: '站点根目录' }, { key: 'certs', label: '证书条目' }] },
+          { title: '站点与域名', tools: [] },
+          { title: '服务器 TLS 证书', tools: [] },
+          { title: '操作记录', tools: [] }
         ]} />
       case '网络工具': return <ClassicInspectPage name="网络工具" sid={active} targetLabel="主机 / IP"
-        hint="Ping / 路由追踪 / DNS / 监听端口 —— 目标栏填主机或 IP"
+        hint="留空则对本机执行"
         tabs={['表格', '原始输出']}
-        tools={[
-          { label: '网络接口', cmd: "ip -br addr 2>/dev/null || ifconfig -a 2>/dev/null",
-            columns: [{ key: 'iface', title: '接口' }, { key: 'addr', title: '地址/掩码' }, { key: 'scope', title: '作用域' }, { key: 'mac', title: 'MAC' }, { key: 'state', title: '状态' }] },
-          { label: '监听服务', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
-          { label: '路由表', cmd: "ip route 2>/dev/null || route -n 2>/dev/null" }
+        cards={[
+          { title: '目标', hint: '主机 / IP — 留空则对本机执行', tools: [
+            { label: 'Ping 测试', cmd: "ping -c 4", columns: [{ key: 'seq', title: '序号' }, { key: 'rtt', title: '往返 (ms)' }, { key: 'result', title: '结果' }] },
+            { label: '路由追踪', cmd: "traceroute", columns: [{ key: 'hop', title: '跳' }, { key: 'node', title: '节点' }, { key: 'rtt', title: 'RTT (ms)' }, { key: 'raw', title: '原始' }] },
+            { label: 'IP 地址', cmd: "ip -br addr 2>/dev/null || ifconfig -a 2>/dev/null",
+              columns: [{ key: 'iface', title: '接口' }, { key: 'addr', title: '地址/掩码' }, { key: 'scope', title: '作用域' }, { key: 'mac', title: 'MAC' }, { key: 'state', title: '状态' }] },
+            { label: '路由表', cmd: "ip route 2>/dev/null || route -n 2>/dev/null",
+              columns: [{ key: 'dst', title: '目标网段' }, { key: 'gw', title: '网关' }, { key: 'iface', title: '接口' }, { key: 'metric', title: '跃点' }, { key: 'type', title: '类型' }] },
+            { label: '监听端口', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners',
+              columns: [{ key: 'proto', title: '协议' }, { key: 'addr', title: '监听地址' }, { key: 'port', title: '端口' }, { key: 'proc', title: '进程 / PID' }, { key: 'state', title: '状态' }] },
+            { label: 'DNS 配置', cmd: "cat /etc/resolv.conf 2>/dev/null", columns: [{ key: 'type', title: '类型' }, { key: 'value', title: '值' }] }
+          ] },
+          { title: '输出', hint: '表格是解析后的视图，原始回显随时可切回', tools: [] }
         ]} />
       case '安全中心': return <ClassicInspectPage name="安全中心" sid={active}
-        hint="体检结果 / 防火墙 / 证书管理 / 加固建议 —— 只读体检"
+        hint="只读扫描 · 不修改任何配置"
         tabs={['体检结果', '防火墙', '证书管理', '加固建议']}
-        tools={[
-          { label: '重新体检', cmd: "cat /etc/ssh/sshd_config 2>/dev/null", parser: 'sec.parse_kv' },
-          { label: '监听暴露面', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
-          { label: '账号审计', cmd: "cat /etc/passwd 2>/dev/null", parser: 'sec.parse_passwd' },
-          { label: '登录失败', cmd: "last -n 50 2>/dev/null" }
+        cards={[
+          { title: '安全体检', tools: [
+            { label: '重新体检', cmd: "cat /etc/ssh/sshd_config 2>/dev/null", parser: 'sec.parse_kv' },
+            { label: '账号审计', cmd: "cat /etc/passwd 2>/dev/null", parser: 'sec.parse_passwd', columns: [{ key: 'user', title: '用户' }, { key: 'uid', title: 'UID' }, { key: 'shell', title: 'Shell' }] },
+            { label: '监听暴露面', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
+            { label: '登录失败', cmd: "last -n 50 2>/dev/null" }
+          ] },
+          { title: '检查项', hint: '等级 / 项目 / 现状 / 建议', tools: [],
+            columns: [{ key: 'level', title: '等级' }, { key: 'item', title: '项目' }, { key: 'current', title: '现状' }, { key: 'advice', title: '建议' }] },
+          { title: '防火墙', tools: [] },
+          { title: '证书管理', tools: [] },
+          { title: '加固建议', tools: [] }
         ]} />
       case '系统信息': return <ClassicInspectPage name="系统信息" sid={active}
-        hint="版本 / 负载 / 磁盘 / 进程 TOP"
-        tabs={['磁盘', '进程', '原始输出']}
-        tools={[
-          { label: '版本信息', cmd: "uname -a; cat /etc/os-release 2>/dev/null | head -10" },
-          { label: '负载', cmd: "uptime; free -h 2>/dev/null" },
-          { label: '磁盘', cmd: "df -hT 2>/dev/null" },
-          { label: '进程 TOP', cmd: "ps -eo pid,comm,pcpu,pmem,ppid --sort=-pcpu | head -20" }
+        hint="按探测到的系统生成命令" refreshLabel="重新探测设备"
+        viewTabs={['磁盘', '进程', '原始输出']}
+        kv={[{ key: 'os', label: '系统' }, { key: 'kernel', label: '内核' }, { key: 'arch', label: '架构' }]}
+        cards={[
+          { title: '系统概览', tools: [
+            { label: '版本信息', cmd: "uname -a; cat /etc/os-release 2>/dev/null | head -10" },
+            { label: '负载', cmd: "uptime; free -h 2>/dev/null" },
+            { label: '磁盘', cmd: "df -hT 2>/dev/null", parser: 'sys.disk_table',
+              columns: [{ key: 'fs', title: '文件系统/卷' }, { key: 'total', title: '总容量' }, { key: 'used', title: '已用' }, { key: 'avail', title: '可用' }, { key: 'pct', title: '使用率' }, { key: 'mount', title: '挂载点' }] },
+            { label: '进程 TOP', cmd: "ps -eo pid,comm,pcpu,pmem,ppid --sort=-pcpu | head -20", parser: 'sys.proc_table',
+              columns: [{ key: 'pid', title: 'PID' }, { key: 'name', title: '进程' }, { key: 'cpu', title: 'CPU %' }, { key: 'mem', title: '内存 %' }, { key: 'ppid', title: '父 PID' }] }
+          ] }
         ]} />
       case '远程管理': return <RemoteConfigPage sid={active} />
       default: return <FeaturePage name={page} sid={active} />

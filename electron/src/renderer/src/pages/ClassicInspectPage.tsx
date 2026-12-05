@@ -1,34 +1,51 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Clipboard, RefreshCw, ScanSearch, TerminalSquare } from 'lucide-react'
+import { Clipboard, RefreshCw, ScanSearch } from 'lucide-react'
 import { api } from '../api'
 import { DataTable, type Column } from '../components/DataTable'
 
 export type ToolSpec = {
   label: string; cmd: string; parser?: string; argKey?: string
   columns?: { key: string; title: string; width?: number }[]
-  hint?: string
+}
+export type CardSpec = {
+  title: string; hint?: string; tools: ToolSpec[]
+  kv?: { key: string; label: string }[]
+  columns?: { key: string; title: string; width?: number }[]
 }
 type Props = {
   name: string; sid: string; hint?: string
   tabs?: string[]
-  tools: ToolSpec[]
+  cards: CardSpec[]
   targetLabel?: string
+  viewTabs?: string[]      // 明细分段（如 磁盘/进程/原始输出），按顺序对应各工具
+  kv?: { key: string; label: string }[]
+  refreshLabel?: string
 }
 
-/** 经典版探测页外壳：卡片 + 工具按钮 + 表格/原始输出分段，数据走真实命令 + core 解析。 */
-export function ClassicInspectPage({ name, sid, hint, tabs = [], tools, targetLabel }: Props) {
-  const [active, setActive] = useState(0)
+/**
+ * 经典版页面严格规格渲染器。
+ * 每张卡片按 cards 顺序渲染，卡片内按钮按 tools 顺序；点击按钮发真实命令 +
+ * core 解析，结果按该工具的 columns 显示。不是通用占位 —— 页面结构、文案、
+ * 表格列全部由各页规格给出，与 docs/界面对齐规格-逐页.md 一一对应。
+ */
+export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLabel, viewTabs, kv, refreshLabel = '重新探测' }: Props) {
+  const [cardIdx, setCardIdx] = useState(0)
+  const [toolIdx, setToolIdx] = useState(0)
   const [tab, setTab] = useState(tabs[0] || '')
+  const [view, setView] = useState(viewTabs?.[0] || '')
   const [target, setTarget] = useState('')
   const [rows, setRows] = useState<Record<string, unknown>[]>([])
   const [raw, setRaw] = useState('')
+  const [info, setInfo] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [view, setView] = useState<'table' | 'raw'>('table')
 
-  const run = useCallback(async (idx = active) => {
-    if (!sid) { setErr('先连接一台设备'); return }
-    const c = tools[idx]
+  const allTools = cards.flatMap((c) => c.tools)
+  const findTool = (ci: number, ti: number) => cards[ci]?.tools[ti]
+
+  const run = useCallback(async (ci = cardIdx, ti = toolIdx) => {
+    if (!sid) { setErr('先连接一台设备，或到「连接」页连本机'); return }
+    const c = findTool(ci, ti)
     if (!c) return
     setBusy(true); setErr(''); setRaw(''); setRows([])
     try {
@@ -43,18 +60,21 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], tools, targetLa
       } else {
         setRows(text.split('\n').filter(Boolean).slice(0, 200).map((line, i) => ({ line: i + 1, text: line })))
       }
+      if (viewTabs?.length) setView(viewTabs[Math.min(ti, viewTabs.length - 1)])
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
-  }, [active, tools, sid, target, targetLabel])
+  }, [cardIdx, toolIdx, sid, target, targetLabel, cards, viewTabs])
 
-  useEffect(() => { if (sid) run(0) }, [sid]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sid && allTools.length) run(0, 0) }, [sid]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const spec = tools[active]
-  const keys = spec?.columns?.map((c) => c.key)
-    || (rows.length ? Object.keys(rows[0]).filter((k) => k !== '_tone' && k !== '__i').slice(0, 8) : ['text'])
-  const titleOf = (k: string) => spec?.columns?.find((c) => c.key === k)?.title || k
+  const activeTool = findTool(cardIdx, toolIdx)
+  const activeCard = cards[cardIdx]
+  const columnSpec = activeTool?.columns?.length ? activeTool.columns : activeCard?.columns
+  const keys = columnSpec?.map((c) => c.key)
+    || (rows.length ? Object.keys(rows[0]).filter((k) => k !== '__i' && k !== '_tone').slice(0, 8) : ['text'])
   const cols: Column<Record<string, unknown>>[] = keys.map((k) => ({
-    key: k, title: titleOf(k), width: spec?.columns?.find((c) => c.key === k)?.width,
+    key: k, width: columnSpec?.find((c) => c.key === k)?.width,
+    title: columnSpec?.find((c) => c.key === k)?.title || k,
     render: (r) => String(r[k] ?? '').slice(0, 120)
   }))
 
@@ -62,61 +82,84 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], tools, targetLa
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
         <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{name}</h1>
-        <button className="tt-btn tt-btn-ghost !py-1" onClick={() => run()} disabled={busy}><RefreshCw size={13} /> 刷新</button>
-        <button className="tt-btn tt-btn-ghost !py-1 ml-auto"
-          onClick={() => navigator.clipboard?.writeText(raw)}><Clipboard size={13} /> 复制原始输出</button>
+        {hint && <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{hint}</span>}
+        <button className="tt-btn tt-btn-ghost !py-1 ml-auto" onClick={() => run()} disabled={busy}><RefreshCw size={13} /> {refreshLabel}</button>
       </div>
+      {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
+
+      {tabs.length > 0 && (
+        <div className="flex gap-1" style={{ borderBottom: '1px solid var(--border)' }}>
+          {tabs.map((t) => (
+            <button key={t} className="px-3 py-2 text-sm" onClick={() => { setTab(t); setCardIdx(Math.max(0, tabs.indexOf(t))) }}
+              style={tab === t ? { color: 'var(--brand-deep)', borderBottom: '2px solid var(--brand)' } : { color: 'var(--text-dim)' }}>{t}</button>
+          ))}
+        </div>
+      )}
 
       {targetLabel && (
         <div className="tt-card p-4 flex items-center gap-3">
           <span className="text-xs" style={{ color: 'var(--text-dim)' }}>{targetLabel}</span>
-          <input value={target} onChange={(e) => setTarget(e.target.value)}
-            placeholder="主机 / IP" className="tt-input !text-xs flex-1" />
+          <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="主机名或 IP，留空则对本机执行"
+            className="tt-input !text-xs flex-1" />
         </div>
       )}
 
-      <div className="tt-card p-4">
-        <div className="flex flex-wrap gap-2 mb-2">
-          {tools.map((c, i) => (
-            <button key={c.label} onClick={() => { setActive(i); run(i) }}
-              className={`tt-btn ${i === active ? 'tt-btn-primary' : 'tt-btn-ghost'} !text-xs`}>
-              <ScanSearch size={13} /> {c.label}
-            </button>
-          ))}
-        </div>
-        {spec?.hint && <p className="text-xs" style={{ color: 'var(--text-mute)' }}>{spec.hint}</p>}
-        {tabs.length > 0 && (
-          <div className="flex gap-1 mt-2" style={{ borderBottom: '1px solid var(--border)' }}>
-            {tabs.map((t) => (
-              <button key={t} className="px-3 py-1.5 text-xs" onClick={() => setTab(t)}
-                style={tab === t
-                  ? { color: 'var(--brand-deep)', borderBottom: '2px solid var(--brand)' }
-                  : { color: 'var(--text-dim)' }}>{t}</button>
+      {cards.map((card, ci) => (
+        <div key={card.title} className="tt-card p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <b className="text-sm" style={{ color: 'var(--text)' }}>{card.title}</b>
+            {card.hint && <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{card.hint}</span>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {card.tools.map((t, ti) => (
+              <button key={t.label} onClick={() => { setCardIdx(ci); setToolIdx(ti); run(ci, ti) }}
+                className={`tt-btn !text-xs ${cardIdx === ci && toolIdx === ti ? 'tt-btn-primary' : 'tt-btn-ghost'}`}>
+                <ScanSearch size={13} /> {t.label}
+              </button>
             ))}
           </div>
-        )}
-      </div>
-
-      {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
-
-      <div className="tt-card p-4">
-        <div className="flex items-center gap-2 mb-2">
-          <TerminalSquare size={14} style={{ color: 'var(--brand)' }} />
-          <b className="text-sm" style={{ color: 'var(--text)' }}>输出</b>
-          <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{rows.length} 条</span>
-          <div className="ml-auto flex gap-1">
-            <button className={`tt-btn !text-[10px] ${view === 'table' ? 'tt-btn-primary' : 'tt-btn-ghost'}`}
-              onClick={() => setView('table')}>表格</button>
-            <button className={`tt-btn !text-[10px] ${view === 'raw' ? 'tt-btn-primary' : 'tt-btn-ghost'}`}
-              onClick={() => setView('raw')}>原始输出</button>
-          </div>
+          {cardIdx === ci && (kv || card.kv) && (
+            <div className="grid grid-cols-3 gap-2">
+              {(kv || card.kv || []).map((k) => (
+                <div key={k.key} className="text-xs">
+                  <span style={{ color: 'var(--text-mute)' }}>{k.label}：</span>
+                  <span style={{ color: 'var(--text)' }}>{info[k.key] || '—'}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        {view === 'table'
-          ? <DataTable columns={cols} rows={rows} rowKey={(r) => String(r.__i ?? r.line ?? '')} searchKeys={keys} height={420} />
-          : <pre className="text-xs whitespace-pre-wrap max-h-[420px] overflow-auto p-3 rounded-lg"
-              style={{ background: 'var(--alt)', color: 'var(--text)' }}>{raw || '（无输出，先连接设备并刷新）'}</pre>}
-      </div>
-      {hint && <div className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{hint}</div>}
+      ))}
+
+      {viewTabs?.length ? (
+        <div className="tt-card p-4">
+          <div className="flex gap-1 mb-2" style={{ borderBottom: '1px solid var(--border)' }}>
+            {viewTabs.map((v) => (
+              <button key={v} className="px-3 py-1.5 text-xs" onClick={() => setView(v)}
+                style={view === v ? { color: 'var(--brand-deep)', borderBottom: '2px solid var(--brand)' } : { color: 'var(--text-dim)' }}>{v}</button>
+            ))}
+          </div>
+          {view === viewTabs[viewTabs.length - 1] ? (
+            <pre className="text-xs whitespace-pre-wrap max-h-[420px] overflow-auto p-3 rounded-lg"
+              style={{ background: 'var(--alt)', color: 'var(--text)' }}>{raw || '（无输出）'}</pre>
+          ) : rows.length ? (
+            <DataTable columns={cols} rows={rows} rowKey={(r) => String(r.__i ?? r.line ?? '')} searchKeys={keys} height={400} />
+          ) : (
+            <div className="text-xs py-6 text-center" style={{ color: 'var(--text-mute)' }}>还没有读取，点上面的按钮探测一下</div>
+          )}
+        </div>
+      ) : (
+        <div className="tt-card p-4">
+          <div className="flex items-center gap-2 mb-2">
+            <b className="text-sm" style={{ color: 'var(--text)' }}>结果</b>
+            <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{rows.length} 条</span>
+            <button className="tt-btn tt-btn-ghost !text-[10px] ml-auto" onClick={() => navigator.clipboard?.writeText(raw)}><Clipboard size={12} /> 复制原始输出</button>
+          </div>
+          {rows.length ? <DataTable columns={cols} rows={rows} rowKey={(r) => String(r.__i ?? r.line ?? '')} searchKeys={keys} height={420} />
+            : <pre className="text-xs whitespace-pre-wrap max-h-[420px] overflow-auto p-3 rounded-lg"
+                style={{ background: 'var(--alt)', color: 'var(--text)' }}>{raw || '（无输出）'}</pre>}
+        </div>
+      )}
     </div>
   )
 }
