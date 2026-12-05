@@ -568,11 +568,11 @@ export function AssistantDock({ onClose }: Props) {
                   {MODES.find((m) => m.key === mode)?.label || '智能批准'}<ChevronDown size={10} />
                 </button>
                 {menu === 'mode' && (
-                  <div data-ttb-pop className="absolute bottom-8 right-0 z-30 w-[340px] rounded-xl p-1.5 text-[11px] shadow-xl"
+                  <div data-ttb-pop className="absolute bottom-8 right-0 z-30 w-[132px] rounded-lg p-1 text-[10px] shadow-xl"
                     style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
                     onClick={(e) => e.stopPropagation()}>
                     {MODES.map((m) => (
-                      <button key={m.key} className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2.5"
+                      <button key={m.key} className="w-full text-left px-2 py-1.5 rounded flex items-center gap-1.5"
                         style={{ background: mode === m.key ? 'var(--alt)' : 'transparent' }}
                         onClick={() => { setMode(m.key); setMenu('') }}>
                         <span className="text-sm shrink-0" style={{ color: m.danger ? 'var(--err)' : 'var(--text-mute)' }}>{m.icon}</span>
