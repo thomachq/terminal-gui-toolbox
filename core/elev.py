@@ -417,7 +417,11 @@ class Helper:
                 except OSError:
                     pass
         tag = f"h{int(time.time())}-{secrets.token_hex(4)}"
-        return root / tag
+        d = root / tag
+        # 必须先把会话目录建出来：以前只 return 路径，PowerShell/助手
+        # 写 ready/脚本时直接 [Errno 2] No such file or directory。
+        d.mkdir(parents=True, exist_ok=True)
+        return d
 
     def start(self, timeout: float = _START_TIMEOUT) -> bool:
         """拉起提权助手。**会弹 UAC**，成功后本进程权限不变、命令改走助手。

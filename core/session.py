@@ -895,6 +895,13 @@ class SSHSession(BaseSession):
             return 0, out, ""
         if self.is_root or self.user == "root":
             return self.run_traced(cmd, timeout)
+        # 用户已经在终端里进了 sudo -i：复用那条持久 root shell，别再要一次
+        # sudo 密码，也别把命令丢回普通用户通道（ping 会报 socket 权限不足）。
+        if self._root_shell is not None and self._root_shell.alive():
+            t0 = time.time()
+            out = self._root_shell.command(cmd, timeout=timeout)
+            self._trace(cmd, 0, out, "", int((time.time() - t0) * 1000))
+            return 0, out, ""
         # 顺序固定：先试免密 sudo，再要密码。别假设 sudo 一定要密码。
         if self.sudo_n_ok():
             return self.run_traced(f"sudo -n sh -c {shlex.quote(cmd)}", timeout)
