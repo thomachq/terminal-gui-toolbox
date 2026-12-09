@@ -578,6 +578,8 @@ class App(tk.Frame):
         threading.Thread(target=worker, daemon=True).start()
 
     def _fail(self, msg, cb=None):
+        # 失败只落在状态栏，不弹模态框。隧道页的失败（比如设备暂时连不上）
+        # 不应该把「服务/证书/打包/部署/命令日志」页签全挡住。
         self.status.set("✗ " + msg)
         if cb:
             try:
@@ -585,7 +587,6 @@ class App(tk.Frame):
                 return
             except Exception:  # noqa: BLE001
                 pass
-        messagebox.showerror("操作失败", msg, parent=self)
 
     def _drain(self):
         try:

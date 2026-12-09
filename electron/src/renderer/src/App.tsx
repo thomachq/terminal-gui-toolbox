@@ -193,11 +193,17 @@ export default function App() {
             { label: '监听暴露面', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'sec.parse_listeners' },
             { label: '登录失败', cmd: "last -n 50 2>/dev/null" }
           ] },
-          { title: '检查项', hint: '等级 / 项目 / 现状 / 建议', tools: [],
-            columns: [{ key: 'level', title: '等级' }, { key: 'item', title: '项目' }, { key: 'current', title: '现状' }, { key: 'advice', title: '建议' }] },
-          { title: '防火墙', tools: [] },
-          { title: '证书管理', tools: [] },
-          { title: '加固建议', tools: [] }
+          { title: '防火墙', hint: '只读读取规则，不修改', tools: [
+            { label: '重新探测', cmd: "(ufw status numbered 2>/dev/null || firewall-cmd --list-all 2>/dev/null || nft list ruleset 2>/dev/null || iptables -S 2>/dev/null) | head -80" },
+            { label: '监听端口', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null" }
+          ] },
+          { title: '证书管理', hint: '设备上的证书清单', tools: [
+            { label: '重新读取', cmd: "(find /etc/ssl /usr/local/etc/ssl -maxdepth 3 -type f \\( -name '*.crt' -o -name '*.pem' -o -name '*.cer' \\) 2>/dev/null | head -50) || true" },
+            { label: '证书详情', cmd: "for f in $(find /etc/ssl /usr/local/etc/ssl -maxdepth 3 -type f -name '*.crt' 2>/dev/null | head -10); do echo \"== $f\"; openssl x509 -in \"$f\" -noout -subject -issuer -dates 2>/dev/null; done" }
+          ] },
+          { title: '加固建议', hint: '复制走自己执行 · 程序不代跑', tools: [
+            { label: '生成建议', cmd: "echo '1. SSH 禁止密码登录前先确认密钥可用'; echo '2. 防火墙默认拒绝入站，只放行业务端口'; echo '3. 证书到期前 30 天续签'; echo '4. 关闭不必要的监听端口'" }
+          ] }
         ]} />
       case '系统信息': return <ClassicInspectPage name="系统信息" sid={active}
         hint="按探测到的系统生成命令" refreshLabel="重新探测设备"
