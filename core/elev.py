@@ -307,6 +307,82 @@ def serve(dirpath: str, parent_pid: int = 0) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ PowerShell 助手
+# onefile 的 exe 再以管理员启动时，要先解压 20MB；杀软/防火墙一拦就永远
+# 写不出 ready.json（用户实测 90 秒超时）。这里改成直接启动系统自带的
+# powershell.exe，UAC 只授权一个脚本解释器，不再依赖 PyInstaller 解压。
+_PS_HELPER = r"""
+param([string]$Dir, [int]$Parent)
+$ErrorActionPreference = 'Stop'
+function Write-Json($Path, $Obj) {
+  $json = $Obj | ConvertTo-Json -Compress -Depth 8
+  [IO.File]::WriteAllText($Path, $json, (New-Object Text.UTF8Encoding($false)))
+}
+$admin = $false
+try {
+  $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $pr = New-Object Security.Principal.WindowsPrincipal($id)
+  $admin = $pr.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+} catch { $admin = $false }
+Write-Json (Join-Path $Dir 'ready.json') @{ pid = $PID; admin = $admin; user = $env:USERNAME }
+if (-not $admin) {
+  Write-Json (Join-Path $Dir 'error.json') @{ error = '提权助手没有拿到管理员权限' }
+  exit 3
+}
+while ($true) {
+  if (Test-Path (Join-Path $Dir 'stop.flag')) { break }
+  if ($Parent -gt 0) {
+    $pp = Get-Process -Id $Parent -ErrorAction SilentlyContinue
+    if (-not $pp) { break }
+  }
+  Get-ChildItem -LiteralPath $Dir -Filter 'req-*.json' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object {
+    $reqPath = $_.FullName
+    $job = $null
+    try { $job = Get-Content -Raw -LiteralPath $reqPath | ConvertFrom-Json } catch { $job = $null }
+    if (-not $job) { Remove-Item -LiteralPath $reqPath -Force -ErrorAction SilentlyContinue }
+    else {
+      $jid = [string]$job.id
+      $cmd = [string]$job.cmd
+      $shell = [string]$job.shell
+      $tmo = [int]$job.timeout
+      $outF = Join-Path $Dir ("out-$jid.tmp")
+      $errF = Join-Path $Dir ("err-$jid.tmp")
+      $rc = 0
+      $sw = [Diagnostics.Stopwatch]::StartNew()
+      try {
+        if ($shell -eq 'powershell') {
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+          $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $a = @('-NoProfile', '-NonInteractive', '-EncodedCommand', $enc)
+        } else {
+          $exe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+          $a = @('/c', $cmd)
+        }
+        $p = Start-Process -FilePath $exe -ArgumentList $a -NoNewWindow -PassThru `
+             -RedirectStandardOutput $outF -RedirectStandardError $errF
+        if ($tmo -gt 0) {
+          if (-not $p.WaitForExit($tmo * 1000)) { try { $p.Kill() } catch {}; $rc = 124 }
+          else { $rc = $p.ExitCode }
+        } else { $p.WaitForExit(); $rc = $p.ExitCode }
+      } catch {
+        $rc = 125
+        [IO.File]::WriteAllText($errF, $_.Exception.Message, (New-Object Text.UTF8Encoding($false)))
+      }
+      $out = ''
+      $err = ''
+      if (Test-Path $outF) { $out = [IO.File]::ReadAllText($outF, [Text.Encoding]::UTF8) }
+      if (Test-Path $errF) { $err = [IO.File]::ReadAllText($errF, [Text.Encoding]::UTF8) }
+      Remove-Item -LiteralPath $outF, $errF -Force -ErrorAction SilentlyContinue
+      Write-Json (Join-Path $Dir ("res-$jid.json")) @{ id = $jid; rc = $rc; out = $out; err = $err; ms = [int]$sw.ElapsedMilliseconds }
+      Remove-Item -LiteralPath $reqPath -Force -ErrorAction SilentlyContinue
+    }
+  }
+  Start-Sleep -Milliseconds 20
+}
+exit 0
+"""
+
+
 # ------------------------------------------------------------------ 主程序侧
 class Helper:
     """提权助手的主程序侧句柄（一个进程只用一个）。"""
@@ -360,10 +436,25 @@ class Helper:
             self.last_error = ""
             return True
         d = self._new_dir()
-        exe = sys.executable
         if getattr(sys, "frozen", False):
-            args = ["--elev-serve", str(d), "--parent", str(os.getpid())]
+            # 管理员助手改用系统 PowerShell，不再让 onefile exe 二次解压：
+            # PyInstaller 的 20MB 解压被杀软/防火墙拦住时，UAC 已通过但
+            # ready.json 永远写不出来（用户实测 90 秒超时）。PowerShell 是
+            # 系统自带、无需解压，启动通常 1 秒内。
+            script = d / "elev-helper.ps1"
+            try:
+                script.write_text(_PS_HELPER, encoding="utf-8-sig")
+            except OSError as e:
+                self.last_error = f"写提权助手脚本失败：{e}"
+                self._drop(d)
+                return False
+            ps = Path(os.environ.get("SystemRoot", r"C:\Windows")) / \
+                "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+            exe = str(ps)
+            args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(script), "-Dir", str(d), "-Parent", str(os.getpid())]
         else:
+            exe = sys.executable
             args = [str(Path(sys.argv[0]).resolve()), "--elev-serve",
                     str(d), "--parent", str(os.getpid())]
         params = subprocess.list2cmdline(args)
