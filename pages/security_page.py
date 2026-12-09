@@ -73,6 +73,7 @@ class SecurityPage(FirewallPage):
         # ---- 顶部：评分
         c = U.Card(pg, title="安全体检", hint="只读扫描 · 不修改任何配置")
         c.grid(row=0, column=0, sticky="we")
+        self._sec_score_card = c
         b = c.body
 
         head = U.wframe(b, "card")
@@ -194,6 +195,18 @@ class SecurityPage(FirewallPage):
 
     # ------------------------------------------------------------ 页签
     def _sec_tab(self, key: str):
+        # 评分卡只在「体检结果」页需要。防火墙/证书/加固页再挂一块 170px 高的
+        # 评分卡，会把下面的规则表压到只剩一行（用户实测截图）。切走就收起，
+        # 切回体检再放出来。
+        score = getattr(self, "_sec_score_card", None)
+        if score is not None:
+            try:
+                if key == "scan":
+                    score.grid()
+                else:
+                    score.grid_remove()
+            except tk.TclError:
+                pass
         box = {"scan": self.sec_scan_box, "fw": self.sec_fw_box,
                "cert": getattr(self, "sec_cert_box", None),
                "fix": self.sec_fix_box}.get(key)

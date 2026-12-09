@@ -100,52 +100,52 @@ class FirewallPage:
         self.lbl_fw.pack(side="left", padx=(U.px(10), 0))
 
         info = U.wframe(b, "card")
-        info.pack(fill="x", pady=(U.px(10), 0))
+        info.pack(fill="x", pady=(U.px(6), 0))
         self.kk_fw = KVGrid(info, columns=3)
         self.kk_fw.pack(fill="x")
 
         # 两排按钮：第一排是「看」，第二排是「改」。改的那排默认灰着，
         # 探到可写后端才亮 —— 用户不用先点一下再被告知不能改。
         row = U.wframe(b, "card")
-        row.pack(fill="x", pady=(U.px(12), 0))
+        row.pack(fill="x", pady=(U.px(8), 0))
         U.RoundButton(row, "重新探测", self.fw_probe, variant="secondary",
-                      height=32, padx=16).pack(side="left")
+                      height=28, padx=12).pack(side="left")
         self.btn_fw_refresh = U.RoundButton(row, "刷新规则", self.fw_refresh,
-                                            variant="secondary", height=32,
-                                            padx=16)
-        self.btn_fw_refresh.pack(side="left", padx=(U.px(8), 0))
+                                            variant="secondary", height=28,
+                                            padx=12)
+        self.btn_fw_refresh.pack(side="left", padx=(U.px(6), 0))
         self.btn_fw_bk = U.RoundButton(row, "备份", self.fw_show_backups,
-                                       variant="ghost", height=32, padx=14)
-        self.btn_fw_bk.pack(side="left", padx=(U.px(8), 0))
+                                       variant="ghost", height=28, padx=10)
+        self.btn_fw_bk.pack(side="left", padx=(U.px(6), 0))
 
         row2 = U.wframe(b, "card")
-        row2.pack(fill="x", pady=(U.px(8), 0))
+        row2.pack(fill="x", pady=(U.px(5), 0))
         self.btn_fw_add = U.RoundButton(row2, "新增规则", self.fw_add,
-                                        variant="primary", height=32, padx=16)
+                                        variant="primary", height=28, padx=12)
         self.btn_fw_add.pack(side="left")
         self.btn_fw_edit = U.RoundButton(row2, "编辑", self.fw_edit,
-                                        variant="secondary", height=32, padx=14)
-        self.btn_fw_edit.pack(side="left", padx=(U.px(8), 0))
+                                        variant="secondary", height=28, padx=10)
+        self.btn_fw_edit.pack(side="left", padx=(U.px(6), 0))
         self.btn_fw_del = U.RoundButton(row2, "删除选中", self.fw_del,
-                                        variant="danger", height=32, padx=14)
-        self.btn_fw_del.pack(side="left", padx=(U.px(8), 0))
+                                        variant="danger", height=28, padx=10)
+        self.btn_fw_del.pack(side="left", padx=(U.px(6), 0))
         self.btn_fw_toggle = U.RoundButton(row2, "启用 / 停用",
                                            self.fw_toggle, variant="secondary",
-                                           height=32, padx=14)
-        self.btn_fw_toggle.pack(side="left", padx=(U.px(8), 0))
+                                           height=28, padx=10)
+        self.btn_fw_toggle.pack(side="left", padx=(U.px(6), 0))
         self.btn_fw_up = U.RoundButton(row2, "上移", self.fw_move_up,
-                                       variant="ghost", height=32, padx=12)
-        self.btn_fw_up.pack(side="left", padx=(U.px(8), 0))
+                                       variant="ghost", height=28, padx=9)
+        self.btn_fw_up.pack(side="left", padx=(U.px(6), 0))
         self.btn_fw_down = U.RoundButton(row2, "下移", self.fw_move_down,
-                                         variant="ghost", height=32, padx=12)
-        self.btn_fw_down.pack(side="left", padx=(U.px(6), 0))
+                                         variant="ghost", height=28, padx=9)
+        self.btn_fw_down.pack(side="left", padx=(U.px(4), 0))
         self.btn_fw_undo = U.RoundButton(row2, "撤销上一步", self.fw_undo,
-                                         variant="ghost", height=32, padx=12)
+                                         variant="ghost", height=28, padx=9)
         self.btn_fw_undo.pack(side="right")
 
         c2 = U.Card(pg, title="规则",
                     hint="双击编辑 · 右键更多 · 写操作前自动备份")
-        c2.grid(row=1, column=0, sticky="nsew", pady=(U.px(10), 0))
+        c2.grid(row=1, column=0, sticky="nsew", pady=(U.px(6), 0))
         self.tbl_fw = DataTable(
             c2.body, COLS, height=10, searchable=True,
             empty_title="还没有读取规则",
