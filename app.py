@@ -2591,10 +2591,18 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             self.status.set_state("需要管理员权限", "warn")
             self._log_raw("warn", f"[提权] {msg}")
             messagebox.showwarning("需要管理员权限", msg, parent=self)
+            # 用户要的是「先把连接建起来」，不是卡在未连接。降级普通权限
+            # 继续一次；真正需要 root 的按钮再单独提示。
+            self._admin_skip_once = True
+            if then:
+                then()
 
         def failed(msg):
             self.status.set_state("需要管理员权限", "warn")
             messagebox.showerror("提权失败", msg, parent=self)
+            self._admin_skip_once = True
+            if then:
+                then()
 
         self.bg(work, ok, failed, allow_elev=False)
         return True
@@ -3305,9 +3313,13 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
 
         is_local = proto == "local"
         local_win = is_local and sys.platform == "win32"
+        # UAC 失败后允许降级连接一次，避免「点了是，状态仍停在未连接」。
+        # 只跳过这一次管理员尝试，不改变用户勾选，重连时还会再提示。
+        admin_skip = bool(getattr(self, "_admin_skip_once", False))
+        self._admin_skip_once = False
         # 本机 Windows 走 UAC（提权助手代跑），类 Unix 与远程走 sudo / enable
-        elevate = bool(self.v_elevate.get()) or (local_win and self.v_admin.get())
-        if local_win and self.v_admin.get() and not self._admin_ready():
+        elevate = (bool(self.v_elevate.get()) or (local_win and self.v_admin.get())) and not admin_skip
+        if local_win and self.v_admin.get() and not admin_skip and not self._admin_ready():
             self.btn_connect.set_enabled(True)
             if not messagebox.askyesno(
                     "需要管理员权限",

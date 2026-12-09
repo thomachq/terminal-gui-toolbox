@@ -44,7 +44,7 @@ _IS_WIN = sys.platform == "win32"
 _POLL = 0.02
 # 起来之后等 ready.json 的上限。onefile 首次要解压 20MB（Defender 还要扫），
 # 冷启动实测 2~6 秒；留到 90 秒是为了别在慢机器上误判成「UAC 没通过」。
-_START_TIMEOUT = 90.0
+_START_TIMEOUT = 30.0
 _SYNCHRONIZE = 0x00100000
 
 _k32 = None
