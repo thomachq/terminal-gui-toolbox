@@ -31,7 +31,7 @@ from core.detect import DeviceInfo, detect, dialect_for
 from core.files import SFTPRootMap
 from core.metrics import Sampler
 from core.redact import scrub
-from core.session import (ConnSpec, SessionError, call_tracer,
+from core.session import (ConnSpec, NeedElevation, SessionError, call_tracer,
                           open_session)
 
 MAX_OUT_CHARS = 200_000        # 单条命令回传上限，防止把智能体上下文撑爆
@@ -302,6 +302,10 @@ class SessionPool:
                     rc, out, err = c.session.run_admin(cmd, timeout=timeout)
                 else:
                     rc, out, err = c.session.run(cmd, timeout=timeout)
+            except NeedElevation:
+                # 缺提权不是掉线！以前它继承 SessionError，被这里当断线重连，
+                # 本机会话直接报「本机会话不可重连」，真正的 UAC/sudo 需求丢了。
+                raise
             except SessionError:
                 # 掉线 → 重连再试一次
                 self._reconnect(c)
