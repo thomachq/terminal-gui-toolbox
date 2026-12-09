@@ -146,7 +146,6 @@ class TabBar(tk.Frame):
         try:
             self.configure(bg=U.T.alt)
             self.holder.configure(bg=U.T.alt)
-            self.right.configure(bg=U.T.alt)
         except tk.TclError:
             pass
         for key, t in self.tabs.items():
