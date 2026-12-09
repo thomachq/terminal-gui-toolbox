@@ -5,6 +5,7 @@ import { DataTable, type Column } from '../components/DataTable'
 export type ToolSpec = {
   label: string; cmd: string; parser?: string; argKey?: string
   parserArgs?: Record<string, unknown>
+  admin?: boolean          // 走 run_admin：Linux sudo / Windows UAC 助手
   columns?: { key: string; title: string; width?: number }[]
 }
 const SIZE_KEYS = new Set(['total', 'used', 'free', 'avail', 'size'])
@@ -65,7 +66,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
         .replaceAll('{pingFlag}', windows ? '-n' : '-c')
         .replaceAll('{target}', target || '127.0.0.1')
       if (!c.cmd.includes('{target}') && target && targetLabel) cmd += ` ${target}`
-      const res = await api.exec(sid, cmd, 60)
+      const res = await api.exec(sid, cmd, 60, !!c.admin && !windows)
       const text = res.out || ''
       setRaw(text)
       if (res.rc !== 0 && !text) throw new Error(res.err || `命令失败，退出码 ${res.rc}`)

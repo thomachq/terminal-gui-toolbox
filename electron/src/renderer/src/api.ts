@@ -64,9 +64,9 @@ export const api = {
   connect: (spec: Record<string, unknown>) =>
     call<{ id: string; device?: Session['device'] }>('POST', '/v1/sessions', spec),
   close: (id: string) => call<{ closed: boolean }>('DELETE', `/v1/sessions/${id}`),
-  exec: (id: string, cmd: string, timeout = 60) =>
+  exec: (id: string, cmd: string, timeout = 60, admin = false) =>
     call<{ rc: number; out: string; err: string; ms: number }>(
-      'POST', `/v1/sessions/${id}/exec`, { cmd, timeout }),
+      'POST', `/v1/sessions/${id}/exec`, { cmd, timeout, admin }),
 
   // core 白名单桥：全功能页面的通用入口（68 个函数，core 一行不重写）
   coreCatalog: () => call<{ items: { name: string; desc: string; session: boolean }[]; count: number }>(
