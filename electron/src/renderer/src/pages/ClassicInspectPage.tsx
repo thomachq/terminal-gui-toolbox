@@ -111,7 +111,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
         </div>
       )}
 
-      {cards.map((card, ci) => (
+      {cards.map((card, ci) => (tabs.length > 0 && ci !== cardIdx ? null : (
         <div key={card.title} className="tt-card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <b className="text-sm" style={{ color: 'var(--text)' }}>{card.title}</b>
@@ -136,7 +136,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
             </div>
           )}
         </div>
-      ))}
+      )))}
 
       {viewTabs?.length ? (
         <div className="tt-card p-4">
