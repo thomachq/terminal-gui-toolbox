@@ -29,18 +29,8 @@ class TabBar(tk.Frame):
         self.holder.pack(side="left", fill="both", expand=False,
                          padx=(U.px(4), 0))
 
-        self.right = tk.Frame(self, bg=U.T.alt, bd=0)
-        self.right.pack(side="right", fill="y", padx=(0, U.px(6)))
-        self.btn_new = tk.Label(self.right, text="+", bg=U.T.alt,
-                                fg=U.T.text_dim, font=(U.FONT_FAMILY, 13),
-                                bd=0, padx=U.px(9), pady=U.px(2),
-                                cursor="hand2")
-        self.btn_new.pack(side="left")
-        self.btn_new.bind("<Button-1>", lambda e: self.on_new and self.on_new())
-        self.btn_new.bind("<Enter>", lambda e: self.btn_new.configure(
-            bg=U.T.card, fg=U.T.text))
-        self.btn_new.bind("<Leave>", lambda e: self.btn_new.configure(
-            bg=U.T.alt, fg=U.T.text_dim))
+        # 右上角「+」新建页签按钮已删除：用户实测点了没用，且和操作目标
+        # 条挤在同一行，看起来像操作目标的一部分。新终端从设备标签进入。
 
         U.register(self, self._paint)
 
