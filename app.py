@@ -78,7 +78,7 @@ from pages.security_page import SecurityPage
 from pages.web_page import WebPage
 from profiles import ProfileStore, discover_keys, inspect_key, norm_path, passphrase_owner
 from ui import forms
-from ui.icon import apply_icon, set_app_id
+from ui.icon import apply_icon, set_app_id, set_window_icon_photo
 from ui.logpanel import LogModel
 from ui.statusbar import StatusBar
 from ui.table import KVGrid, Column, DataTable, Segmented
@@ -119,6 +119,7 @@ def _asset(name: str) -> Path:
 
 
 ICON_ICO = _asset("app.ico")
+ICON_PNG = _asset("app.png")
 
 # 「提权失败」要不要再问一遍密码，靠这句话判断。只有密码这一类才有救：
 # sudo 没装、用户不在 sudoers、通道都建不起来 —— 输多少遍都一样，问第二遍只会招烦，
@@ -411,6 +412,9 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
         # ---- 图标 / 任务栏身份
         set_app_id("TerminalToolbox.App.1")
         apply_icon(self, ICON_ICO)
+        # 某些 DPI / 远程会话下 iconbitmap 会被 Windows 忽略，任务栏退回 Tk 羽毛；
+        # ui/icon.py 里的 PNG 兜底必须真的调用，否则那段代码等于没写。
+        set_window_icon_photo(self, ICON_PNG)
 
         U.configure_ttk(self)
         self._header()
