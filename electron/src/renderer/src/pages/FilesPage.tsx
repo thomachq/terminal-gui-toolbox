@@ -110,8 +110,8 @@ export function FilesPage({ sid }: Props) {
       </span>
     ) },
     { key: 'size', title: '大小', width: 90, render: (r) => String(r.size ?? '—') },
-    { key: 'modified', title: '修改时间', width: 150, render: (r) => String(r.modified || '—') },
-    { key: 'mode', title: '权限', width: 90, render: (r) => String(r.mode || '—') },
+    { key: 'modified', title: '修改时间', width: 150, render: (r) => String(r.modified || r.mtime || '—') },
+    { key: 'mode', title: '权限', width: 90, render: (r) => which === 'local' ? '—' : String(r.mode || '—') },
     { key: 'actions', title: '操作', width: 150, render: (r) => (
       <div className="flex gap-1">
         <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" title="查看" onClick={() => read(which, r)}><FileText size={12} /></button>
@@ -155,7 +155,6 @@ export function FilesPage({ sid }: Props) {
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>文件管理</h1>
         <div className="ml-auto flex gap-2">
           <button className="tt-btn tt-btn-ghost !text-xs" onClick={() => localPath && transfer(localPath.split('/').pop() || '', 'up', localPath)}><Upload size={13} /> 上传</button>
           <button className="tt-btn tt-btn-ghost !text-xs" onClick={() => devPath && transfer(devPath.split('/').pop() || '', 'down', devPath, sid)}><Download size={13} /> 下载</button>

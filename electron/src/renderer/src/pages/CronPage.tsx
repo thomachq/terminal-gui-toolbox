@@ -114,7 +114,6 @@ export function CronPage({ sid, sessions }: Props) {
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>计划任务</h1>
         <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>
           {rows.length} 条任务
         </span>
