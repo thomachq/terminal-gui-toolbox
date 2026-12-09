@@ -206,10 +206,10 @@ export default function App() {
           { title: '系统概览', tools: [
             { label: '版本信息', cmd: "uname -a; cat /etc/os-release 2>/dev/null | head -10" },
             { label: '负载', cmd: "uptime; free -h 2>/dev/null" },
-            { label: '磁盘', cmd: "df -hT 2>/dev/null", parser: 'sys.disk_table',
-              columns: [{ key: 'fs', title: '文件系统/卷' }, { key: 'total', title: '总容量' }, { key: 'used', title: '已用' }, { key: 'avail', title: '可用' }, { key: 'pct', title: '使用率' }, { key: 'mount', title: '挂载点' }] },
+            { label: '磁盘', cmd: "df -h 2>/dev/null", parser: 'sys.disk_table',
+              columns: [{ key: 'fs', title: '文件系统/卷' }, { key: 'total', title: '总容量' }, { key: 'used', title: '已用' }, { key: 'free', title: '可用' }, { key: 'use_pct', title: '使用率' }, { key: 'mount', title: '挂载点' }] },
             { label: '进程 TOP', cmd: "ps -eo pid,comm,pcpu,pmem,ppid --sort=-pcpu | head -20", parser: 'sys.proc_table',
-              columns: [{ key: 'pid', title: 'PID' }, { key: 'name', title: '进程' }, { key: 'cpu', title: 'CPU %' }, { key: 'mem', title: '内存 %' }, { key: 'ppid', title: '父 PID' }] }
+              columns: [{ key: 'pid', title: 'PID' }, { key: 'comm', title: '进程' }, { key: 'cpu', title: 'CPU %' }, { key: 'mem', title: '内存 %' }, { key: 'ppid', title: '父 PID' }] }
           ] }
         ]} />
       case '远程管理': return <RemoteConfigPage sid={active} />

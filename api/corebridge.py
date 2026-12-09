@@ -12,7 +12,26 @@
 from __future__ import annotations
 
 import importlib
+from dataclasses import asdict, is_dataclass
 from typing import Any, Callable
+
+
+def _jsonable(value: Any) -> Any:
+    """把 core 的 dataclass（如 cronjob.Job）转成可 JSON 的结构。
+
+    `jobs_from_bundle` 返回的是 list[Job]，HTTP 层直接 json.dumps 会报
+    "Object of type Job is not JSON serializable"。Job 自带 as_row()，优先用它
+    （列名/状态已经是页面要的形状）；其它 dataclass 退回 asdict。
+    """
+    if is_dataclass(value) and not isinstance(value, type):
+        # 新版 CronPage 用 dataclass 原字段（id/source/schedule/enabled/raw），
+        # 不能换成 as_row() 的中文列名。
+        return asdict(value)
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
 
 
 # (模块, 函数名) → 说明；session=True 表示第一个参数是连接对象（Conn）
@@ -173,5 +192,5 @@ def call(name: str, args: dict, conn=None) -> Any:
     if need_conn:
         if conn is None:
             raise ValueError(f"{name} 需要一条活动连接（先 POST /v1/sessions）")
-        return fn(conn.session if hasattr(conn, "session") else conn, **(args or {}))
-    return fn(**(args or {}))
+        return _jsonable(fn(conn.session if hasattr(conn, "session") else conn, **(args or {})))
+    return _jsonable(fn(**(args or {})))

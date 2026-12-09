@@ -32,6 +32,11 @@ export function DockerPage({ sid }: Props) {
       const v = await api.exec(sid, 'docker version --format "{{.Server.Version}}" 2>/dev/null', 30)
       setVersion(v.out?.trim() || '未检测到 Docker')
       const r = await api.docker(tab === 'images' ? 'images' : 'containers', sid)
+      const info = (r.docker || {}) as { status?: string; version?: string; detail?: string }
+      if (info.version) setVersion(String(info.version))
+      if (r.ready === false) {
+        setErr(`${String(r.title || 'Docker 不可用')}${r.why ? '：' + String(r.why) : (info.detail ? '：' + info.detail : '')}`)
+      }
       const list = (r.containers || r.items || r.images || r.data || []) as Record<string, unknown>[]
       if (tab === 'containers') setRows(list as Container[])
       else if (tab === 'images') setImages(list)

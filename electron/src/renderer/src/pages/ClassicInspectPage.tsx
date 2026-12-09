@@ -8,6 +8,17 @@ export type ToolSpec = {
   parserArgs?: Record<string, unknown>
   columns?: { key: string; title: string; width?: number }[]
 }
+const SIZE_KEYS = new Set(['total', 'used', 'free', 'avail', 'size'])
+function fmtCell(key: string, v: unknown): string {
+  if (!SIZE_KEYS.has(key)) return String(v ?? '').slice(0, 120)
+  const n = Number(v)
+  if (!Number.isFinite(n) || n <= 0) return String(v ?? '')
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let x = n, i = 0
+  while (x >= 1024 && i < units.length - 1) { x /= 1024; i++ }
+  return `${x >= 100 ? x.toFixed(0) : x.toFixed(1)} ${units[i]}`
+}
+
 export type CardSpec = {
   title: string; hint?: string; tools: ToolSpec[]
   kv?: { key: string; label: string }[]
@@ -76,7 +87,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
   const cols: Column<Record<string, unknown>>[] = keys.map((k) => ({
     key: k, width: columnSpec?.find((c) => c.key === k)?.width,
     title: columnSpec?.find((c) => c.key === k)?.title || k,
-    render: (r) => String(r[k] ?? '').slice(0, 120)
+    render: (r) => fmtCell(k, r[k])
   }))
 
   return (
