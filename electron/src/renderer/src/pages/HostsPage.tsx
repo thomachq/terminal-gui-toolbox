@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Cable, Edit3, FileUp, Plus, RefreshCw, TerminalSquare, Trash2 } from 'lucide-react'
 import { api, type Session } from '../api'
 import { DataTable, type Column } from '../components/DataTable'
 import { Modal } from '../components/Modal'
@@ -136,43 +135,65 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
   }
 
   const cols: Column<Host>[] = [
-    { key: 'state', title: '状态', width: 70, render: (r) => {
-      const s = status[r.name]
-      return s === 'ok' ? <span style={{ color: 'var(--ok)' }}>● 可达</span>
-        : s === 'bad' ? <span style={{ color: 'var(--err)' }}>● 不可达</span>
-        : <span style={{ color: 'var(--text-mute)' }}>—</span>
-    } },
-    { key: 'name', title: '名称', width: 150, render: (r) => (
-      <div className="flex items-center gap-1">
-        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5 !text-[10px]" onClick={(e) => { e.stopPropagation(); connectWithSecret(r) }} title="连接"><Cable size={12} /></button>
-        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); openEdit(r) }} title="编辑"><Edit3 size={12} /></button>
-        <button className="tt-btn tt-btn-ghost !px-1 !py-0.5" onClick={(e) => { e.stopPropagation(); remove(r) }} title="删除"><Trash2 size={12} /></button>
-        <b style={{ color: 'var(--brand-deep)' }}>{r.name}</b>
+    // 经典版 HOST_COLS 的第一列是动作列：连接/断开 + 编辑，都是文字按钮。
+    { key: 'act', title: '', width: 132, render: (r) => (
+      <div className="flex items-center gap-1 whitespace-nowrap">
+        <button className="tt-btn tt-btn-ghost !px-2 !py-0.5 !text-[10px]"
+          onClick={(e) => { e.stopPropagation(); connectWithSecret(r) }}>连接</button>
+        <button className="tt-btn tt-btn-ghost !px-2 !py-0.5 !text-[10px]"
+          onClick={(e) => { e.stopPropagation(); openEdit(r) }}>编辑</button>
       </div>
     ) },
-    { key: 'addr', title: '地址', render: (r) => `${r.host || ''}:${r.port || ''}` },
-    { key: 'os_name', title: '系统', width: 90, render: (r) => String(r.os_name || '—').slice(0, 24) },
-    { key: 'proto', title: '协议', width: 70 },
-    { key: 'group', title: '分组', width: 90 },
-    { key: 'tags', title: '标签', width: 90, render: (r) => String(r.tags || '').slice(0, 24) },
-    { key: 'cred', title: '凭证', width: 70, render: (r) => r.cred ? '● 有' : '—' },
-    { key: 'last_used', title: '最近连接', width: 100, render: (r) => String(r.last_used || '—') }
+    { key: 'state', title: '状态', width: 86, render: (r) => {
+      const s = status[r.name]
+      const local = String(r.proto || '').toLowerCase() === 'local'
+      return s === 'ok' ? <span style={{ color: 'var(--ok)' }}>● 可达</span>
+        : s === 'bad' ? <span style={{ color: 'var(--err)' }}>● 不可达</span>
+        : local ? <span style={{ color: 'var(--text-dim)' }}>● 本机</span>
+        : <span style={{ color: 'var(--text-mute)' }}>—</span>
+    } },
+    { key: 'name', title: '名称', width: 180, render: (r) => (
+      <b style={{ color: 'var(--brand-deep)' }}>{r.name}</b>
+    ) },
+    { key: 'addr', title: '地址', width: 240, render: (r) => {
+      const proto = String(r.proto || '').toLowerCase()
+      if (proto === 'local') return 'localhost'
+      const host = String(r.host || '')
+      const port = r.port ? `:${r.port}` : ''
+      return r.user ? `${r.user}@${host}${port}` : `${host}${port}`
+    } },
+    { key: 'os_name', title: '系统', width: 110, render: (r) => {
+      if (String(r.proto || '').toLowerCase() === 'local') return 'Windows（本机）'
+      return String(r.os_name || '—').slice(0, 24)
+    } },
+    { key: 'proto', title: '协议', width: 76, render: (r) => String(r.proto || '').toUpperCase() },
+    { key: 'group', title: '分组', width: 100, render: (r) => String(r.group || '未分组') },
+    { key: 'tags', title: '标签', width: 96, render: (r) => String(r.tags || '—').slice(0, 24) },
+    { key: 'cred', title: '凭证', width: 80, render: (r) => r.cred ? '● 有' : '—' },
+    { key: 'last_used', title: '最近连接', width: 140, render: (r) => {
+      const v = r.last_used
+      const n = Number(v)
+      if (!v || !Number.isFinite(n) || n <= 0) return '—'
+      const d = new Date(n < 1e12 ? n * 1000 : n)
+      const p = (x: number) => String(x).padStart(2, '0')
+      return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+    } }
   ]
 
+  const groupCount = new Set(rows.map((r) => String(r.group || '未分组')).filter((g) => g !== '未分组')).size
   return (
-    <div className="h-full overflow-auto p-7 space-y-4">
-      <div className="flex items-center gap-3">
-        <div>
-          <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>主机管理</h1>
-          <p className="text-xs mt-1" style={{ color: 'var(--text-dim)' }}>
-            与经典版共用 profiles.dat（加密）；口令不会在列表里回传。
-          </p>
-        </div>
+    <div className="h-full overflow-auto p-5">
+      {/* 动作条严格按经典版顺序：添加 / 编辑 / 本地终端 / 导入主机 / 检测连通，右侧刷新 + 分组 */}
+      <div className="flex items-center gap-2 mb-2 flex-wrap">
+        <button className="tt-btn tt-btn-primary" onClick={() => setForm({ ...blank })}>＋ 添加主机</button>
+        <button className="tt-btn tt-btn-secondary" disabled={!selected}
+          onClick={() => { const r = rows.find((x) => x.name === selected); if (r) openEdit(r) }}>编辑</button>
+        <button className="tt-btn tt-btn-secondary" onClick={localTerminal}>本地终端</button>
+        <button className="tt-btn tt-btn-secondary" onClick={importHosts}>导入主机</button>
+        <button className="tt-btn tt-btn-ghost" onClick={probe} disabled={busy}>检测连通</button>
         <div className="ml-auto flex gap-2">
-          <button className="tt-btn tt-btn-ghost" onClick={localTerminal}><TerminalSquare size={14} /> 本地终端</button>
-          <button className="tt-btn tt-btn-ghost" onClick={importHosts}><FileUp size={14} /> 导入主机</button>
-          <button className="tt-btn tt-btn-ghost" onClick={probe} disabled={busy}><RefreshCw size={14} /> 检测连通</button>
-          <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className="tt-input !text-xs ml-auto w-32">
+          <button className="tt-btn tt-btn-ghost" onClick={load}>刷新</button>
+          <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className="tt-input !text-xs w-32">
             <option value="">全部分组</option>
             {Array.from(new Set(rows.map((r) => String(r.group || '未分组')))).filter((g) => g !== '未分组').map((g) => (
               <option key={g} value={g}>{g}</option>
@@ -180,12 +201,15 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
           </select>
         </div>
       </div>
-      {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
-      <div className="flex gap-1" style={{ borderBottom: '1px solid var(--border)' }}>
+      {err && <div className="rounded-xl px-4 py-2 text-sm mb-2" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
+      <div className="flex gap-1 mb-2" style={{ borderBottom: '1px solid var(--border)' }}>
         <button className="px-3 py-2 text-sm" onClick={() => setTab('hosts')}
           style={tab === 'hosts' ? { color: 'var(--brand-deep)', borderBottom: '2px solid var(--brand)' } : { color: 'var(--text-dim)' }}>主机清单</button>
         <button className="px-3 py-2 text-sm" onClick={() => setTab('conns')}
-          style={tab === 'conns' ? { color: 'var(--brand-deep)', borderBottom: '2px solid var(--brand)' } : { color: 'var(--text-dim)' }}>连接与设备 ({sessions.length})</button>
+          style={tab === 'conns' ? { color: 'var(--brand-deep)', borderBottom: '2px solid var(--brand)' } : { color: 'var(--text-dim)' }}>连接与设备</button>
+        <span className="ml-auto self-center text-xs" style={{ color: 'var(--text-mute)' }}>
+          共 {rows.length} 项 · {groupCount} 个分组
+        </span>
       </div>
       {tab === 'conns' ? (
         <DataTable
@@ -203,11 +227,8 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
       <DataTable columns={cols} rows={groupFilter ? rows.filter((r) => String(r.group || '未分组') === groupFilter) : rows} rowKey={(r) => r.name}
         selectedKey={selected} onRowClick={(r) => setSelected(r.name)}
         searchKeys={['name', 'host', 'user', 'group', 'os_name']}
-        toolbar={<>
-          <button className="tt-btn tt-btn-ghost" onClick={load}><RefreshCw size={14} /> 刷新</button>
-          <button className="tt-btn tt-btn-ghost" onClick={() => { const r = rows.find((x) => x.name === selected); if (r) openEdit(r) }} disabled={!selected}><Edit3 size={14} /> 编辑</button>
-          <button className="tt-btn tt-btn-primary" onClick={() => setForm({ ...blank })}><Plus size={14} /> 添加主机</button>
-        </>} />
+        searchPlaceholder="搜索主机名称和 IP 地址"
+        countText={(shown) => `${shown} 项`} />
       )}
 
       {form && (
@@ -215,6 +236,10 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
           onClose={() => setForm(null)}
           footer={<>
             <button className="tt-btn tt-btn-ghost" onClick={() => setForm(null)}>取消</button>
+            {form.name && (
+              <button className="tt-btn tt-btn-ghost" style={{ color: 'var(--err)' }}
+                onClick={async () => { const r = rows.find((x) => x.name === form.name); if (r) { await remove(r); setForm(null) } }}>删除</button>
+            )}
             <button className="tt-btn tt-btn-primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '确定'}</button>
           </>}>
           <div className="rounded-xl p-4 space-y-3" style={{ background: 'var(--alt)' }}>

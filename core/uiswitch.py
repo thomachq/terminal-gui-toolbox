@@ -97,12 +97,22 @@ def electron_exe() -> str:
 
 
 def switch_to_electron(page: str = "") -> tuple[bool, str]:
-    """从经典版切到 Electron：写状态 → 起 Electron → 本进程随后退出。"""
-    exe = electron_exe()
-    if not exe:
-        return False, "找不到 Electron 运行时（runtime\\electron.exe）"
+    """从经典版切到 Electron：写状态 → 唤醒/起 Electron → 本进程随后退出。
+
+    新→经典时 Electron 不退出，只隐藏成无窗口宿主（见 main/index.ts）。
+    这时不能再起第二个实例（桥端口会冲突），只写 show_electron.json 唤醒它。
+    """
+    d = data_dir()
+    hidden = d / "electron_hidden.json"
     write("electron", page)
     try:
+        if hidden.is_file():
+            (d / "show_electron.json").write_text(
+                json.dumps({"ts": time.time()}), encoding="utf-8")
+            return True, ""
+        exe = electron_exe()
+        if not exe:
+            return False, "找不到 Electron 运行时（runtime\\electron.exe）"
         cwd = str(Path(exe).parents[1])  # runtime\electron.exe → 部署根
         subprocess.Popen([exe, "."], cwd=cwd, close_fds=True)
         return True, ""

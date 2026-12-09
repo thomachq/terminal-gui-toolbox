@@ -1,12 +1,13 @@
-import { ChevronDown, Settings2, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import type { Session } from '../api'
 
 type Props = {
   sessions: Session[]; active: string; onActive: (id: string) => void
   assistantOpen: boolean; onAssistant: () => void; onSettings: () => void
+  onPage?: (page: string) => void
 }
 
-export function TopBar({ sessions, active, onActive, assistantOpen, onAssistant, onSettings }: Props) {
+export function TopBar({ sessions, active, onActive, assistantOpen, onAssistant, onSettings, onPage }: Props) {
   const cur = sessions.find((s) => s.id === active)
   return (
     <div className="shrink-0 px-5 py-3"
@@ -30,11 +31,9 @@ export function TopBar({ sessions, active, onActive, assistantOpen, onAssistant,
               style={{ background: 'var(--brand-soft)', color: 'var(--brand-deep)' }}
               title={cur.device.os_name}>● {cur.device.os_name}</span>
           )}
-          <button className="tt-btn tt-btn-ghost !py-1.5 !text-xs" onClick={onAssistant}>
-            {assistantOpen ? <PanelRightClose size={13} /> : <PanelRightOpen size={13} />}
-            {assistantOpen ? '收起助手' : '展开助手'}
-          </button>
-          <button className="tt-btn tt-btn-ghost !py-1.5 !text-xs" onClick={onSettings}><Settings2 size={13} /> 设置</button>
+          <button className="tt-btn tt-btn-secondary !py-1.5 !text-xs" onClick={() => onPage?.('终端')}>终端</button>
+          <button className="tt-btn tt-btn-primary !py-1.5 !text-xs" onClick={onAssistant}>智能运维助手</button>
+          <button className="tt-btn tt-btn-ghost !py-1.5 !text-xs" onClick={onSettings}>设置</button>
         </div>
       </div>
 

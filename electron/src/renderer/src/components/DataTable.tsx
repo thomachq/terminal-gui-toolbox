@@ -11,10 +11,12 @@ type Props<T> = {
   onRowClick?: (row: T) => void; onRowDoubleClick?: (row: T) => void
   selectedKey?: string; searchKeys?: string[]
   toolbar?: React.ReactNode; height?: number
+  searchPlaceholder?: string; countText?: (shown: number, total: number) => string
 }
 
 export function DataTable<T extends Record<string, unknown>>({
-  columns, rows, rowKey, onRowClick, onRowDoubleClick, selectedKey, searchKeys = [], toolbar, height = 520
+  columns, rows, rowKey, onRowClick, onRowDoubleClick, selectedKey, searchKeys = [],
+  toolbar, height = 520, searchPlaceholder = '搜索…', countText
 }: Props<T>) {
   const [q, setQ] = useState('')
   const [widths, setWidths] = useState<Record<string, number>>({})
@@ -47,10 +49,10 @@ export function DataTable<T extends Record<string, unknown>>({
           <Search size={14} className="absolute left-2.5 top-2.5"
             style={{ color: 'var(--text-mute)' }} />
           <input value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索…" className="tt-input !pl-8 !w-56" />
+            placeholder={searchPlaceholder} className="tt-input !pl-8 !w-56" />
         </div>
         <span className="text-xs" style={{ color: 'var(--text-mute)' }}>
-          {filtered.length} / {rows.length} 条
+          {countText ? countText(filtered.length, rows.length) : `${filtered.length} / ${rows.length} 条`}
         </span>
         <div className="ml-auto flex gap-2">{toolbar}</div>
       </div>
@@ -59,7 +61,7 @@ export function DataTable<T extends Record<string, unknown>>({
           <thead className="sticky top-0 z-10" style={{ background: 'var(--alt)' }}>
             <tr>
               {columns.map((c) => (
-                <th key={c.key} className="text-left font-medium px-4 py-2.5 text-xs relative"
+                <th key={c.key} className="text-left font-medium px-2.5 py-2 text-xs relative whitespace-nowrap"
                   style={{ color: 'var(--text-dim)', borderBottom: '1px solid var(--border)',
                     width: widths[c.key] ?? c.width }}>
                   {c.title}
@@ -85,7 +87,7 @@ export function DataTable<T extends Record<string, unknown>>({
                   style={{ background: key === selectedKey ? 'var(--brand-soft)' : 'transparent',
                     borderBottom: '1px solid var(--border)' }}>
                   {columns.map((c) => (
-                    <td key={c.key} className="px-4 py-2.5 text-xs"
+                    <td key={c.key} className="px-2.5 py-2 text-xs whitespace-nowrap"
                       style={{ color: 'var(--text)' }}>
                       {c.render ? c.render(row) : String(row[c.key] ?? '')}
                     </td>

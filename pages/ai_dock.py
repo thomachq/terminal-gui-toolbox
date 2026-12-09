@@ -176,33 +176,52 @@ class AiDockPage:
         head.pack(fill="x", padx=U.px(12), pady=(U.px(10), U.px(6)))
         self.av_dock = self._ai_avatar(head, 22)
         self.av_dock.pack(side="left")
-        self.lbl_dock_title = U.wlabel(head, self.agent_cfg.name, "page", U.FONT_T)
+        # 反向对齐新版 Electron：头像 +「AI 智能运维助手」+ 绿色圆点「就绪」。
+        # 助手名仍可配置（默认「智能运维助手」），统一加「AI 」前缀。
+        self.lbl_dock_title = U.wlabel(head, "AI " + self.agent_cfg.name,
+                                       "page", U.FONT_T)
         self.lbl_dock_title.pack(side="left", padx=(U.px(8), 0))
         self.badge_dock = U.Pill(head, "待配置", "mute", height=22)
         self.badge_dock.pack(side="left", padx=(U.px(8), 0))
 
+        # 头部右侧只留「历史会话(◷)」和「关闭(×)」两个（见新版截图）。
         self.btn_dock_close = U.RoundButton(head, "×", self.ai_dock_close,
                                             variant="ghost", font=U.FONT_S,
                                             height=24, padx=8)
         self.btn_dock_close.pack(side="right")
-        self.btn_dock_more = U.RoundButton(head, "⋯", self._ai_more_menu,
-                                           variant="ghost", font=U.FONT_S,
-                                           height=24, padx=8)
-        self.btn_dock_more.pack(side="right", padx=(0, U.px(2)))
         # 历史会话单独一个按钮：以前藏在「⋯ → 所有会话」里，等于没有 ——
         # 用户找历史第一反应是点右上角，不是去猜一个省略号。
         self.btn_dock_hist = U.RoundButton(head, "◷", self._ai_sess_list,
                                            variant="ghost", font=U.FONT_S,
                                            height=24, padx=8)
         self.btn_dock_hist.pack(side="right", padx=(0, U.px(2)))
+        # 「⋯」和 token 数字不再占位（形态对齐新版）；对象本身保留，
+        # _ai_more_menu / 刷新逻辑还在引用，助手设置入口已挪到「＋」菜单。
+        self.btn_dock_more = U.RoundButton(head, "⋯", self._ai_more_menu,
+                                           variant="ghost", font=U.FONT_S,
+                                           height=24, padx=8)
         self.lbl_dock_tokens = U.wlabel(head, "", "mute", U.FONT_XS)
-        self.lbl_dock_tokens.pack(side="right", padx=(U.px(6), U.px(8)))
 
         # 一条细线，把头与会话分开；不画的话顶部看着像浮在内容上
         self._ai_head_line = tk.Frame(dock, bg=U.T.border, height=U.px(1))
         self._ai_head_line.pack(fill="x", padx=U.px(10))
         U.register(self._ai_head_line,
                    lambda: self._ai_head_line.configure(bg=U.T.border))
+
+        # ---- 模型选择：头部下面一整行（对齐新版）。原来它在底部，
+        # 侧栏窄时只能显示「⌄ 模型」，看不出当前用的是谁；现在整行宽直接
+        # 显示模型名，右侧一个下拉箭头，点开仍是 _ai_model_menu。
+        model_bar = U.wframe(dock, "page")
+        model_bar.pack(fill="x", padx=U.px(12), pady=(U.px(2), U.px(4)))
+        self.btn_ai_model = U.RoundButton(
+            model_bar, self._ai_model_label(), self._ai_model_menu,
+            variant="secondary", font=U.FONT_S, height=30, padx=10)
+        self.btn_ai_model.pack(fill="x")
+        # RoundButton 的背景/文字是按初始宽度画的，pack(fill="x") 只会拉伸
+        # 画布、不会重画内容；尺寸变化时把背景铺满、文案靠左、箭头靠右。
+        self._ai_model_arrow = self.btn_ai_model.create_text(
+            0, 0, text="▾", font=U.FONT_S, anchor="e")
+        self.btn_ai_model.bind("<Configure>", self._ai_model_button_fit)
 
         # ---- 会话页签条（CodeBuddy 形态：一条横排，末尾一个 ＋）
         # 每个页签是一次独立的对话，各有自己的上下文与消息流；
@@ -235,6 +254,21 @@ class AiDockPage:
 
         self._ai_input = U.TextBox(box, role="card", height=3, readonly=False)
         self._ai_input.pack(fill="x", padx=U.px(6), pady=(U.px(6), 0))
+        # 占位提示：U.TextBox 没有 placeholder，照仓库里「搜索技能」的做法
+        # 叠一个浅色 Label。它不进输入框正文，发送/粘贴逻辑完全不受影响。
+        self._ai_ph_text = "输入消息，Enter 发送... 可直接粘贴文件/图片"
+        self._ai_ph = tk.Label(
+            self._ai_input.txt, text=self._ai_ph_text,
+            bg=getattr(U.T, "card", "#FFFFFF"),
+            fg=getattr(U.T, "text_mute", "#888888"),
+            font=U.FONT_XS, bd=0, anchor="nw", justify="left")
+        self._ai_ph.place(x=U.px(10), y=U.px(8))
+        self._ai_ph_shown = True
+        # 点在提示上也要能把焦点交给输入框；有内容就藏、空了就补回。
+        self._ai_ph.bind("<Button-1>",
+                         lambda _e: self._ai_input.txt.focus_set())
+        self._ai_input.txt.bind("<KeyRelease>", self._ai_ph_sync, add="+")
+        self._ai_input.txt.bind("<FocusOut>", self._ai_ph_sync, add="+")
         self._ai_input.txt.bind("<Control-Return>", self._ai_send_hotkey)
         # Ctrl+V 先让 Tk 粘文本 —— 这条路它比谁都稳（输入法、撤销栈都在它手里）。
         # 只有剪贴板里根本不是文本（图片 / 在资源管理器里复制的文件）才轮到我们。
@@ -253,8 +287,9 @@ class AiDockPage:
         # 旧名字留个别名：其它地方（含测试）还在按 btn_ai_stop 找它
         self.btn_ai_stop = self.btn_ai_send
 
-        # 会话宽度就这点，底部只留「＋」和一个模型名。
-        # 主机范围 / 技能 / 模型管理 / 清空 全部收进 ＋ 里（WorkBuddy 的形态）。
+        # 底部控制条（对齐新版截图）：＋ / 智能批准 ▾ / 思考:<档位> ▾，
+        # 右边是上下文用量与发送箭头。模型选择已移到头部下方整行，这里不再摆。
+        # 主机范围 / 技能 / 模型管理 / 清空 全部收进 ＋ 里。
         self.btn_ai_plus = U.RoundButton(bar, "＋", self._ai_plus_menu,
                                          variant="ghost", font=U.FONT_S,
                                          height=26, padx=10)
@@ -267,23 +302,18 @@ class AiDockPage:
                                           variant="ghost", font=U.FONT_XS,
                                           height=26, padx=10)
 
-        # 选模型：底部这一条最该有的东西。不切走页面就能看见「现在用的是谁」，
-        # 点开就是一列可选模型（Cherry Studio / 宝塔的形态）。
-        self.btn_ai_model = U.RoundButton(bar, "⌄ 模型", self._ai_model_menu,
-                                          variant="ghost", font=U.FONT_XS,
-                                          height=26, padx=10)
-        self.btn_ai_model.pack(side="left", padx=(U.px(4), 0))
-
-        # 权限档位：WorkBuddy 把它摆在输入框旁边，因为「这一句下去会不会自己动手」
-        # 是发之前最该确认的事。收进 ＋ 里等于要人多点两层才看得见。
-        self.btn_ai_perm = U.RoundButton(bar, "自动", self._ai_perm_menu,
+        # 权限档位：形态照新版「智能批准 ▾」。档位语义（自动/逐条确认/只读/
+        # 完全放行）不变，仍在点开的 _ai_perm_menu 里选、当前档打勾。
+        self.btn_ai_perm = U.RoundButton(bar, "智能批准 ▾", self._ai_perm_menu,
                                         variant="ghost", font=U.FONT_XS,
                                         height=26, padx=8)
         self.btn_ai_perm.pack(side="left", padx=(U.px(4), 0))
 
-        # 思考档位：模型不动、档位可换（DSH 那套 off/low/high/max）。
-        # 模型不支持思考时这个按钮不占位 —— 摆一个点了没反应的按钮最伤人。
-        self.btn_ai_think = U.RoundButton(bar, "思考", self._ai_think_menu,
+        # 思考档位：模型不动、档位可换（off/low/high/max）。文案带出当前档，
+        # 例如「思考:high ▾」。模型不支持思考时这个按钮不占位 —— 摆一个
+        # 点了没反应的按钮最伤人。
+        self.btn_ai_think = U.RoundButton(bar, self._ai_think_label(),
+                                          self._ai_think_menu,
                                           variant="ghost", font=U.FONT_XS,
                                           height=26, padx=8)
 
@@ -303,6 +333,57 @@ class AiDockPage:
         self._ai_sess_boot()
         self._ai_refresh_dock_state()
         return dock
+
+    def _ai_model_button_fit(self, _e=None) -> None:
+        """顶部模型按钮：画布内容随控件宽度铺满，文字靠左、箭头靠右。
+
+        RoundButton 的背景/文字坐标是按初始宽度画死的，pack(fill="x")
+        只拉伸画布不重画内容；控件尺寸变化时在这里重排。
+        """
+        btn = getattr(self, "btn_ai_model", None)
+        if btn is None:
+            return
+        try:
+            w = btn.winfo_width()
+            h = btn.winfo_height()
+            if w < 4 or h < 4:
+                return
+            btn._btnw = w
+            btn.coords(btn._bg, *btn._rect_pts())
+            pad = U.px(10)
+            btn.coords(btn._tx, pad, h / 2)
+            btn.itemconfigure(btn._tx, anchor="w")
+            arrow = getattr(self, "_ai_model_arrow", None)
+            if arrow is not None:
+                btn.coords(arrow, w - pad, h / 2)
+                btn.itemconfigure(arrow, fill=U.T.text_mute)
+        except (AttributeError, tk.TclError):
+            pass
+
+    def _ai_ph_sync(self, _e=None) -> None:
+        """输入框有内容就藏起占位提示，空了就补回。"""
+        lab = getattr(self, "_ai_ph", None)
+        if lab is None:
+            return
+        try:
+            empty = not self._ai_input.get("1.0", "end-1c").strip()
+        except tk.TclError:
+            return
+        shown = getattr(self, "_ai_ph_shown", False)
+        if empty and not shown:
+            lab.place(x=U.px(10), y=U.px(8))
+            self._ai_ph_shown = True
+        elif not empty and shown:
+            lab.place_forget()
+            self._ai_ph_shown = False
+
+    def _ai_think_label(self) -> str:
+        """底部思考按钮文案：思考:<当前档位> ▾（档位用 key，如 high）。"""
+        try:
+            cur = self.ai_cfg.thinking()
+        except Exception:  # noqa: BLE001
+            cur = ""
+        return f"思考:{cur} ▾" if cur else "思考 ▾"
 
     def _ai_paint_welcome(self) -> None:
         """空会话的引导页。
@@ -916,7 +997,7 @@ class AiDockPage:
         if not getattr(self, "ai_dock", None):
             return
         try:
-            self.lbl_dock_title.configure(text=self.agent_cfg.name)
+            self.lbl_dock_title.configure(text="AI " + self.agent_cfg.name)
             cfg = self.ai_cfg
             if cfg.preset().get("kind") == "dsh":
                 ok = bool(aiops.find_dsh())
@@ -931,6 +1012,8 @@ class AiDockPage:
                 pass
             try:
                 self.btn_ai_model.set_text(self._ai_model_label())
+                # 文案变长后再排一次：字靠左、箭头贴右，铺满整行
+                self._ai_model_button_fit()
             except (AttributeError, tk.TclError):
                 pass
             self._ai_refresh_scope_btn()
@@ -1950,10 +2033,17 @@ class AiDockPage:
         return text, "mute", "本轮已用 token / 模型上下文窗口"
 
     def _ai_refresh_composer(self) -> None:
-        """输入区那三个小件的状态：权限文案、思考按钮、上下文用量。"""
+        """输入区那三个小件的状态：权限文案、思考按钮、上下文用量。
+
+        权限/思考按钮的画布显示对齐新版形态（「智能批准 ▾」「思考:high ▾」），
+        但 `.text` 仍写档位语义值（「自动」「思考·高」）—— 档位菜单、落盘逻辑
+        和既有测试都按 `.text` 取当前档，不能改。
+        """
         try:
             self.btn_ai_perm.set_text(
                 MODE_LABEL.get(self.agent_cfg.mode, "自动").split(" ·")[0])
+            self.btn_ai_perm.itemconfigure(
+                self.btn_ai_perm._tx, text="智能批准 ▾")
         except (AttributeError, tk.TclError):
             pass
         try:
@@ -1962,6 +2052,8 @@ class AiDockPage:
                 cur = self.ai_cfg.thinking()
                 self.btn_ai_think.set_text(
                     "思考·" + aiops.THINKING_LABEL.get(cur, cur))
+                self.btn_ai_think.itemconfigure(
+                    self.btn_ai_think._tx, text=f"思考:{cur} ▾")
                 if not self.btn_ai_think.winfo_ismapped():
                     # 重新排到「权限」右边：先 forget 再 pack 才会落在末尾
                     self.btn_ai_think.pack_forget()
@@ -2093,11 +2185,10 @@ class AiDockPage:
             return {}
 
     def _ai_model_label(self) -> str:
+        # 顶部是整行宽，显示完整模型名（如「DeepSeek 官方 · deepseek-flash」）；
+        # 下拉箭头由按钮右侧单独画，文案里不再带「⌄」，也不再截断。
         m = self._ai_model_now()
-        name = str(m.get("name") or m.get("model") or "模型")
-        if len(name) > 12:
-            name = name[:11] + "…"
-        return "⌄ " + name
+        return str(m.get("name") or m.get("model") or "模型")
 
     def _ai_model_menu(self) -> None:
         """底部「⌄ 模型」：一列可选模型，点谁用谁。
@@ -2359,6 +2450,7 @@ class AiDockPage:
             return
         self._ai_inject.append(text)
         self._ai_input.clear()
+        self._ai_ph_sync()
         self._ai_bubble(text, badge="插话 · 已加入当前这一轮")
         self._ai_note("已插入当前任务：助手会在下一步开始前读到这句话。", "dim")
         self.toast("已插话，下一步生效", "ok")
@@ -2400,6 +2492,7 @@ class AiDockPage:
             self.toast("一个工具都没启用，它会没法干活", "warn")
 
         self._ai_input.clear()
+        self._ai_ph_sync()
         self.ai_busy = True
         self._ai_stop.clear()
         # 上一轮没被读走的插话不能漏到这一轮 —— 那已经不是同一个上下文了

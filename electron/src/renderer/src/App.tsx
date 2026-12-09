@@ -4,6 +4,7 @@ import { api, getConfig, initConfig, type Session } from './api'
 import { Sidebar, type Page } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { AssistantDock } from './components/AssistantDock'
+import { SettingsModal } from './components/SettingsModal'
 import { LogDock } from './components/LogDock'
 import { StatusBar } from './components/StatusBar'
 import { Splitter } from './components/Splitter'
@@ -32,11 +33,12 @@ export default function App() {
   const [sessions, setSessions] = useState<Session[]>([])
   const [active, setActive] = useState('')
   const [dark, setDark] = useState(false)
-  const [assistantOpen, setAssistantOpen] = useState(true)
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [logCollapsed, setLogCollapsed] = useState(true)
   const [sidebarW, setSidebarW] = useState(132)
   const [assistantW, setAssistantW] = useState(380)
   const [logH, setLogH] = useState(176)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const toggleTheme = () => {
     const next = !dark
@@ -233,7 +235,8 @@ export default function App() {
     <div className="h-screen flex flex-col" style={{ background: 'var(--page)' }}>
       <TopBar sessions={sessions} active={active} onActive={setActive}
         assistantOpen={assistantOpen} onAssistant={() => setAssistantOpen(!assistantOpen)}
-        onSettings={() => setAssistantOpen(true)} />
+        onSettings={() => setSettingsOpen(true)}
+        onPage={(p) => setPage(p as Page)} />
       <div className="flex-1 min-h-0 flex">
         <div style={{ width: sidebarW, flexShrink: 0 }} className="h-full">
           <Sidebar page={page} onPage={setPage} sessions={sessions.length}
@@ -259,7 +262,9 @@ export default function App() {
           </div>
         </>)}
       </div>
-      <StatusBar sessions={sessions} active={active} />
+      <StatusBar sessions={sessions} active={active}
+        onToggleLog={() => setLogCollapsed(!logCollapsed)} />
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
     </div>
   )
 }

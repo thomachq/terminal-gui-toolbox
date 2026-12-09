@@ -237,7 +237,7 @@ export function AssistantDock({ onClose }: Props) {
         {/* 顶部模型选择按钮（在标题下一行） */}
         <button className="mt-2 w-full flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px]"
           style={{ background: 'var(--alt)', border: '1px solid var(--border)', color: 'var(--text)' }}
-          onClick={() => setModelPicker(!modelPicker)}>
+          onClick={(e) => { e.stopPropagation(); setModelPicker(!modelPicker) }}>
           <Bot size={12} style={{ color: 'var(--brand)' }} />
           <span className="truncate flex-1 text-left">{ready?.model || '选择模型'}</span>
           <ChevronDown size={12} />

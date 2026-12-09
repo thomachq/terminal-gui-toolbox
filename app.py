@@ -5180,6 +5180,28 @@ def main():
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
+    # 启动界面偏好：单一入口按设置拉起经典 / 新版。Electron 切回经典时由
+    # Explorer 启动（不带参数），用一次性标记告诉这里别再弹回 Electron。
+    _from_electron = "--ui=classic" in sys.argv
+    _marker = DATA_DIR / "switch_to_classic.json"
+    if _marker.is_file():
+        _from_electron = True
+        try:
+            _marker.unlink()
+        except OSError:
+            pass
+    if not _from_electron:
+        try:
+            import json
+            _pref = json.loads((DATA_DIR / "settings.json").read_text(
+                encoding="utf-8")).get("startup_ui", "classic")
+        except (OSError, ValueError, TypeError):
+            _pref = "classic"
+        if _pref == "electron":
+            _ok, _err = uiswitch.switch_to_electron()
+            if _ok:
+                return
+
     # 任务栏图标身份必须**早于第一个 Tk 窗口**设置：AppUserModelID 一旦在窗口
     # 建好之后才调，explorer 已把这个进程归到 python.exe / 默认组，任务栏就顶着
     # Tk 羽毛图标 —— 哪怕标题栏、托盘都是对的（用户截图就是这个现象）。

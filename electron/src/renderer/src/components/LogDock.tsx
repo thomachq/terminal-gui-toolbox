@@ -33,6 +33,8 @@ export function LogDock({ collapsed, onToggle }: Props) {
     URL.revokeObjectURL(a.href)
   }
 
+  // 强对齐经典版：收起时不占一条独立的日志栏，入口放到状态栏右侧「日志」。
+  if (collapsed) return null
   return (
     <div className="shrink-0" style={{ background: 'var(--card)', borderTop: '1px solid var(--border)' }}>
       <div className="flex items-center gap-3 px-4 py-2">

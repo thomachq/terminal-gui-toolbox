@@ -15,6 +15,8 @@ declare global {
       uiState: () => Promise<{ ui?: string; page?: string; active_sid?: string }>
       savePage: (page: string) => Promise<void>
       trayState: (state: string) => Promise<void>
+      settingsGet: () => Promise<{ startup_ui: string }>
+      settingsSet: (patch: { startup_ui: string }) => Promise<{ ok: boolean; startup_ui?: string; error?: string }>
       onMenu: (fn: (action: string) => void) => void
     }
   }

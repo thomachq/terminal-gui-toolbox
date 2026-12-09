@@ -228,6 +228,14 @@ class SettingsCenter:
             except tk.TclError:
                 continue
 
+    def _set_startup_ui(self, key: str) -> None:
+        """单一入口下次打开时用哪套界面；不影响当前窗口和应用内切换。"""
+        key = "electron" if key == "electron" else "classic"
+        self.settings.data["startup_ui"] = key
+        self.settings.save()
+        name = "新界面 (Electron)" if key == "electron" else "经典界面"
+        self.toast(f"启动界面已设为：{name}（下次从入口打开生效）", "ok")
+
     # ================================================================ 外观
     def _set_theme(self, key: str) -> None:
         self.settings.data["theme"] = key
@@ -491,6 +499,18 @@ class _SettingsShell:
     # ================================================================ 工作区
     def _sec_work(self, box) -> None:
         app = self.app
+        # 单一入口（终端工具箱.lnk）默认进哪套界面；应用内切换仍双向可用。
+        c_ui = U.Card(box, title="启动界面", hint="从桌面入口打开时用哪套界面")
+        c_ui.pack(fill="x")
+        _pref = str(app.settings.data.get("startup_ui") or "classic")
+        seg_ui = Segmented(c_ui.body,
+                           [("classic", "经典界面"), ("electron", "新界面 (Electron)")],
+                           command=self._set_startup_ui)
+        seg_ui.pack(anchor="w")
+        seg_ui.select(_pref, fire=False)
+        U.wlabel(c_ui.body, "改完立即保存，下次双击入口生效；应用内仍可随时互切。",
+                 "mute", U.FONT_XS).pack(anchor="w", pady=(U.px(6), 0))
+
         card = U.Card(box, title="窗口与日志", hint="这些是立刻生效的开关")
         card.pack(fill="x")
         b = card.body

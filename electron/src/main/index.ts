@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import nodeFs, { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -201,6 +201,9 @@ ipcMain.handle('ttb:save-page', (_e, page: string) => {
     }))
   } catch (e) { console.error('写 ui_state 失败', e) }
 })
+const HIDDEN_FLAG = join(DATA_DIR, 'electron_hidden.json')
+const SHOW_FLAG = join(DATA_DIR, 'show_electron.json')
+
 ipcMain.handle('ttb:open-classic', (_e, page?: string) => {
   const candidates = [
     join(repoRoot, 'TerminalToolbox.exe'),
@@ -208,58 +211,88 @@ ipcMain.handle('ttb:open-classic', (_e, page?: string) => {
   ]
   const exe = candidates.find((p) => existsSync(p))
   if (!exe) return { ok: false, error: '找不到经典版 TerminalToolbox.exe' }
-  // 先落状态，再启动经典版，最后退出自己 —— 任何时刻只有一个窗口。
   writeUiState('classic', page)
-  const child = spawn(exe, [], { detached: true, stdio: 'ignore' })
-  child.unref()
-  setTimeout(() => app.exit(0), 400)
+  try {
+    nodeFs.mkdirSync(DATA_DIR, { recursive: true })
+    nodeFs.writeFileSync(join(DATA_DIR, 'switch_to_classic.json'),
+      JSON.stringify({ ts: Date.now() }), 'utf-8')
+    // 隐藏宿主标记：经典版再切回来时只唤醒本进程，避免第二个 Electron 抢桥端口。
+    nodeFs.writeFileSync(HIDDEN_FLAG, JSON.stringify({ pid: process.pid }), 'utf-8')
+  } catch (e) { console.error('写切换标记失败', e) }
+  // 不加 windowsHide：PyInstaller onefile 在 Electron 的 CREATE_NO_WINDOW 下会 exit 5。
+  // Electron 保持存活（无窗口宿主），子进程就不会被作业对象连带终止。
+  const child = spawn(exe, [], { cwd: dirname(exe), stdio: 'ignore' })
+  const classicAlive = () => new Promise<boolean>((resolve) => {
+    execFile('tasklist.exe', ['/FI', 'IMAGENAME eq TerminalToolbox.exe', '/FO', 'CSV', '/NH'],
+      (err, out) => resolve(!err && String(out).includes('TerminalToolbox.exe')))
+  })
+  const cleanup = () => {
+    for (const f of [HIDDEN_FLAG, join(DATA_DIR, 'switch_to_classic.json')]) {
+      try { if (existsSync(f)) nodeFs.unlinkSync(f) } catch { /* ignore */ }
+    }
+  }
+  // PyInstaller onefile 的父进程可能先退出（真正窗口还在子进程里）。
+  // 不能一收到 exit 就退：等 2.5 秒确认经典版进程是否还在，再接一个轮询。
+  let watching = false
+  const watchClassic = () => {
+    if (watching) return
+    watching = true
+    const timer = setInterval(async () => {
+      if (await classicAlive()) return
+      clearInterval(timer); cleanup(); app.exit(0)
+    }, 3000)
+  }
+  child.on('exit', () => {
+    setTimeout(async () => {
+      if (await classicAlive()) { watchClassic(); return }
+      cleanup(); createTray(); showMainWindow()
+    }, 2500)
+  })
+  mainWin?.hide()
+  tray?.destroy(); tray = null
   return { ok: true }
 })
 
-/** 中文菜单：替换 Electron 默认的 File/Edit/View/Window/Help 英文菜单栏。 */
-function installChineseMenu(): void {
-  const send = (action: string) => {
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ttb:menu', action)
-  }
-  const tpl: Electron.MenuItemConstructorOptions[] = [
-    { label: '文件', submenu: [
-      { label: '连接设备', click: () => send('连接') },
-      { label: '主机管理', click: () => send('主机管理') },
-      { type: 'separator' },
-      { label: '退出', accelerator: 'Alt+F4', role: 'quit' }
-    ] },
-    { label: '编辑', submenu: [
-      { label: '撤销', accelerator: 'Ctrl+Z', role: 'undo' },
-      { label: '重做', accelerator: 'Ctrl+Y', role: 'redo' },
-      { type: 'separator' },
-      { label: '复制', accelerator: 'Ctrl+C', role: 'copy' },
-      { label: '粘贴', accelerator: 'Ctrl+V', role: 'paste' },
-      { label: '全选', accelerator: 'Ctrl+A', role: 'selectAll' }
-    ] },
-    { label: '视图', submenu: [
-      { label: '连接页', click: () => send('连接') },
-      { label: '终端页', click: () => send('终端') },
-      { label: '脚本库', click: () => send('脚本库') },
-      { label: '计划任务', click: () => send('计划任务') },
-      { type: 'separator' },
-      { label: '刷新', accelerator: 'F5', role: 'reload' },
-      { label: '开发者工具', accelerator: 'F12', role: 'toggleDevTools' }
-    ] },
-    { label: '窗口', submenu: [
-      { label: '最小化', role: 'minimize' },
-      { label: '关闭', role: 'close' }
-    ] },
-    { label: '帮助', submenu: [
-      { label: '关于', click: () => send('关于') }
-    ] }
-  ]
-  Menu.setApplicationMenu(Menu.buildFromTemplate(tpl))
-}
+// 经典版点「新版界面」时只写这个标记；隐藏的 Electron 轮询到就复活窗口。
+setInterval(() => {
+  if (!existsSync(SHOW_FLAG)) return
+  try { nodeFs.unlinkSync(SHOW_FLAG) } catch { /* ignore */ }
+  try { if (existsSync(HIDDEN_FLAG)) nodeFs.unlinkSync(HIDDEN_FLAG) } catch { /* ignore */ }
+  createTray()
+  showMainWindow()
+}, 1000).unref()
 
+app.on('before-quit', () => {
+  for (const f of [HIDDEN_FLAG, SHOW_FLAG, join(DATA_DIR, 'switch_to_classic.json')]) {
+    try { if (existsSync(f)) nodeFs.unlinkSync(f) } catch { /* ignore */ }
+  }
+})
+
+const SETTINGS_FILE = join(DATA_DIR, 'settings.json')
+ipcMain.handle('ttb:settings-get', () => {
+  try {
+    const obj = JSON.parse(nodeFs.readFileSync(SETTINGS_FILE, 'utf-8'))
+    return { startup_ui: obj?.startup_ui === 'electron' ? 'electron' : 'classic' }
+  } catch { return { startup_ui: 'classic' } }
+})
+ipcMain.handle('ttb:settings-set', (_e, patch: { startup_ui?: string }) => {
+  try {
+    nodeFs.mkdirSync(DATA_DIR, { recursive: true })
+    let obj: Record<string, unknown> = {}
+    try { obj = JSON.parse(nodeFs.readFileSync(SETTINGS_FILE, 'utf-8')) } catch { obj = {} }
+    const v = patch?.startup_ui === 'electron' ? 'electron' : 'classic'
+    obj.startup_ui = v
+    nodeFs.writeFileSync(SETTINGS_FILE, JSON.stringify(obj, null, 2), 'utf-8')
+    return { ok: true, startup_ui: v }
+  } catch (e) { return { ok: false, error: String(e) } }
+})
+
+/** 中文菜单：替换 Electron 默认的 File/Edit/View/Window/Help 英文菜单栏。 */
 app.whenReady().then(() => {
   // 任务栏归到独立应用组（与经典版 set_app_id 同款），别和别的 Electron 混在一起
   app.setAppUserModelId('TerminalToolbox.App.1')
-  installChineseMenu()
+  // 经典版没有菜单栏，强对齐时也去掉 Electron 的 File/Edit/View 菜单。
+  Menu.setApplicationMenu(null)
   createWindow().catch((e) => console.error('启动失败', e))
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow().catch(() => {})
