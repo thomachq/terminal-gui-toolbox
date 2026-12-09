@@ -4489,7 +4489,14 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
         self.status.set_state("执行中…")
 
         def work():
-            rc, out, err = s.run_traced(cmd, timeout=60)
+            # ping / traceroute / 监听端口都要原始套接字；SSH 侧即使终端里
+            # 手敲了 sudo -i，普通 exec 通道仍是登录用户，必须走 run_admin。
+            # run_admin 会优先复用已提权的 root shell，其次 sudo -n，
+            # 再退化到询问 sudo 密码。
+            if key in ("ping", "trace", "ports"):
+                rc, out, err = s.run_admin_traced(cmd, timeout=60)
+            else:
+                rc, out, err = s.run_traced(cmd, timeout=60)
             return key, rc, out, err
 
         def done(res):

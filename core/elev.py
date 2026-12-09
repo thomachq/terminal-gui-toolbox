@@ -463,11 +463,11 @@ class Helper:
                     str(d), "--parent", str(os.getpid())]
         params = subprocess.list2cmdline(args)
         try:
-            # nShowCmd 用 SW_SHOWNORMAL(1)：SW_HIDE 在某些外壳/远程会话里
-            # 会让 UAC 同意界面不出现，ShellExecute 直接返回 5（看起来像
-            # 用户点了「否」）。助手本身无窗口，显示方式不影响它。
+            # 助手是无窗口常驻进程：SW_HIDE 只隐藏 PowerShell 控制台，UAC 同意
+            # 界面由系统弹出，不受影响。之前用 SW_SHOWNORMAL 会留一个空白
+            # 管理员 PowerShell 窗口，用户以为程序卡死。
             rc = int(ctypes.windll.shell32.ShellExecuteW(
-                None, "runas", exe, params, str(_app_dir()), 1))
+                None, "runas", exe, params, str(_app_dir()), 0))
         except Exception as e:  # noqa: BLE001
             self.last_error = f"调不起 UAC：{type(e).__name__}: {e}"
             return False

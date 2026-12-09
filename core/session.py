@@ -422,6 +422,17 @@ class BaseSession:
         self._trace(cmd, rc, out, err, int((time.time() - t0) * 1000))
         return rc, out, err
 
+    def run_admin_traced(self, cmd: str, timeout: int = 60) -> tuple[int, str, str]:
+        """需要提权的命令也要进审计日志（经典版网络工具用）。"""
+        t0 = time.time()
+        try:
+            rc, out, err = self.run_admin(cmd, timeout)
+        except Exception as e:  # noqa: BLE001
+            self._trace(cmd, 1, "", str(e), int((time.time() - t0) * 1000))
+            raise
+        self._trace(cmd, rc, out, err, int((time.time() - t0) * 1000))
+        return rc, out, err
+
     # ---------------- 提权
     def run_admin(self, cmd: str, timeout: int = 60) -> tuple[int, str, str]:
         """需要特权的操作（加路由、改防火墙、管 Docker）。
