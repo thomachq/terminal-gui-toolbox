@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Clipboard, RefreshCw, ScanSearch } from 'lucide-react'
 import { api } from '../api'
 import { DataTable, type Column } from '../components/DataTable'
 
@@ -92,11 +91,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
 
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
-      <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{name}</h1>
-        {hint && <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{hint}</span>}
-        <button className="tt-btn tt-btn-ghost !py-1 ml-auto" onClick={() => run()} disabled={busy}><RefreshCw size={13} /> {refreshLabel}</button>
-      </div>
+      {/* 经典版没有页级大标题；标题在每张 Card 的头部，刷新也在卡片工具条里。 */}
       {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
 
       {tabs.length > 0 && (
@@ -126,7 +121,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
             {card.tools.map((t, ti) => (
               <button key={t.label} onClick={() => { setCardIdx(ci); setToolIdx(ti); run(ci, ti) }}
                 className={`tt-btn !text-xs ${cardIdx === ci && toolIdx === ti ? 'tt-btn-primary' : 'tt-btn-ghost'}`}>
-                <ScanSearch size={13} /> {t.label}
+                {t.label}
               </button>
             ))}
           </div>
@@ -165,7 +160,7 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
           <div className="flex items-center gap-2 mb-2">
             <b className="text-sm" style={{ color: 'var(--text)' }}>结果</b>
             <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{rows.length} 条</span>
-            <button className="tt-btn tt-btn-ghost !text-[10px] ml-auto" onClick={() => navigator.clipboard?.writeText(raw)}><Clipboard size={12} /> 复制原始输出</button>
+            <button className="tt-btn tt-btn-ghost !text-[10px] ml-auto" onClick={() => navigator.clipboard?.writeText(raw)}>复制原始输出</button>
           </div>
           {rows.length ? <DataTable columns={cols} rows={rows} rowKey={(r) => String(r.__i ?? r.line ?? '')} searchKeys={keys} height={420} />
             : <pre className="text-xs whitespace-pre-wrap max-h-[420px] overflow-auto p-3 rounded-lg"

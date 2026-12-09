@@ -132,13 +132,13 @@ export default function App() {
       case '智能体接入': return <AgentPage />
       case '数据库': return <ClassicInspectPage name="数据库" sid={active}
         hint="ps + 端口 + 服务名三方对照 · 探测不需要口令"
-        tabs={['体检结果', '实例详情', '巡检', '结果']}
+        tabs={['库列表', '运行状态', '操作记录']}
         cards={[
-          { title: '数据库实例', tools: [
+          { title: '库列表', tools: [
             { label: '重新探测', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis|mongod' | grep -v grep", parser: 'db.parse_ps' },
           ] },
-          { title: '实例详情', tools: [], kv: [{ key: 'label', label: '标签' }, { key: 'kind', label: '类型' }, { key: 'port', label: '端口' }] },
-          { title: '巡检', hint: '只读查询 · 备份单独确认', tools: [
+          { title: '运行状态', tools: [], kv: [{ key: 'label', label: '标签' }, { key: 'kind', label: '类型' }, { key: 'port', label: '端口' }] },
+          { title: '操作记录', hint: '只读查询 · 备份单独确认', tools: [
             { label: '连接测试', cmd: "mysql --version 2>/dev/null || psql --version 2>/dev/null || redis-cli --version 2>/dev/null" },
             { label: '列出数据库', cmd: "ps aux | grep -iE 'mysql|postgres|redis' | grep -v grep", parser: 'db.parse_ps' },
             { label: '运行状态', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },
@@ -147,7 +147,7 @@ export default function App() {
         ]} />
       case 'Web 服务': return <ClassicInspectPage name="Web 服务" sid={active}
         hint="探测到的每个服务单独管理，下拉切换"
-        tabs={['Web服务', '服务详情', '站点与域名', '服务器TLS证书', '操作记录']}
+        tabs={[]}
         cards={[
           { title: 'Web 服务', tools: [
             { label: '重新探测', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'web.parse_listeners_detail' },
