@@ -111,7 +111,8 @@ export default function App() {
         <div className="h-full flex items-center justify-center text-sm" style={{ color: 'var(--text-mute)' }}>
           先在「连接」页连一台设备
         </div>)
-      case '主机管理': return <HostsPage sessions={sessions} onConnect={() => {}} reloadSessions={reload} />
+      case '主机管理': return <HostsPage sessions={sessions} onConnect={() => {}} reloadSessions={reload}
+        activeId={active} onActive={setActive} goTerminal={() => setPage('终端')} />
       case '脚本库': return <ScriptsPage sessions={sessions} />
       case '计划任务': return <CronPage sid={active} sessions={sessions} />
       case '凭证管理': return <EntityPage entity="creds" title="凭证管理"
@@ -132,13 +133,13 @@ export default function App() {
       case '智能体接入': return <AgentPage />
       case '数据库': return <ClassicInspectPage name="数据库" sid={active}
         hint="ps + 端口 + 服务名三方对照 · 探测不需要口令"
-        tabs={['库列表', '运行状态', '操作记录']}
+        tabs={[]}
         cards={[
-          { title: '库列表', tools: [
+          { title: '数据库实例', tools: [
             { label: '重新探测', cmd: "ps aux | grep -iE 'mysql|postgres|mariadb|redis|mongod' | grep -v grep", parser: 'db.parse_ps' },
           ] },
-          { title: '运行状态', tools: [], kv: [{ key: 'label', label: '标签' }, { key: 'kind', label: '类型' }, { key: 'port', label: '端口' }] },
-          { title: '操作记录', hint: '只读查询 · 备份单独确认', tools: [
+          { title: '实例详情', tools: [], kv: [{ key: 'label', label: '标签' }, { key: 'kind', label: '类型' }, { key: 'port', label: '端口' }] },
+          { title: '巡检', hint: '只读查询 · 备份单独确认', tools: [
             { label: '连接测试', cmd: "mysql --version 2>/dev/null || psql --version 2>/dev/null || redis-cli --version 2>/dev/null" },
             { label: '列出数据库', cmd: "ps aux | grep -iE 'mysql|postgres|redis' | grep -v grep", parser: 'db.parse_ps' },
             { label: '运行状态', cmd: "ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null", parser: 'db.parse_listeners' },

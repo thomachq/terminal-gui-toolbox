@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type Session } from '../api'
 import { DataTable, type Column } from '../components/DataTable'
 import { Modal } from '../components/Modal'
+import { ConnectionsPage } from './ConnectionsPage'
 
 type Host = Record<string, unknown> & {
   name: string; host?: string; port?: number; user?: string; proto?: string
@@ -9,14 +10,17 @@ type Host = Record<string, unknown> & {
   has_key_passphrase?: boolean; has_password?: boolean; has_sudo_pass?: boolean
 }
 
-type Props = { sessions: Session[]; onConnect: () => void; reloadSessions: () => void }
+type Props = {
+  sessions: Session[]; onConnect: () => void; reloadSessions: () => void
+  activeId: string; onActive: (id: string) => void; goTerminal: () => void
+}
 
 const blank: Record<string, string> = {
   name: '', host: '', port: '22', user: 'root', proto: 'ssh',
   auth: 'password', password: '', key_path: '', note: '', group: ''
 }
 
-export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
+export function HostsPage({ sessions, onConnect, reloadSessions, activeId, onActive, goTerminal }: Props) {
   const [rows, setRows] = useState<Host[]>([])
   const [selected, setSelected] = useState('')
   const [form, setForm] = useState<Record<string, string> | null>(null)
@@ -212,17 +216,8 @@ export function HostsPage({ sessions, onConnect, reloadSessions }: Props) {
         </span>
       </div>
       {tab === 'conns' ? (
-        <DataTable
-          columns={[
-            { key: 'id', title: '连接 ID', width: 120, render: (r) => String(r.id || '').slice(0, 12) },
-            { key: 'note', title: '别名 / 主机', render: (r) => String(r.note || (r.device as { hostname?: string } | undefined)?.hostname || '') },
-            { key: 'device', title: '设备', render: (r) => String((r.device as { os_name?: string } | undefined)?.os_name || '—') },
-            { key: 'actions', title: '操作', width: 90, render: (r) => (
-              <button className="tt-btn tt-btn-ghost !px-2 !py-1" onClick={() => api.close(String(r.id)).then(reloadSessions)}>断开</button>
-            ) }
-          ]}
-          rows={sessions as unknown as Record<string, unknown>[]} rowKey={(r) => String(r.id)}
-          searchKeys={['note', 'id']} />
+        <ConnectionsPage sessions={sessions} activeId={activeId} onActive={onActive}
+          onConnect={onConnect} reload={reloadSessions} goTerminal={goTerminal} />
       ) : (
       <DataTable columns={cols} rows={groupFilter ? rows.filter((r) => String(r.group || '未分组') === groupFilter) : rows} rowKey={(r) => r.name}
         selectedKey={selected} onRowClick={(r) => setSelected(r.name)}
