@@ -819,7 +819,7 @@ class _NavItem(tk.Frame):
         self.accent.pack(side="left", fill="y")
         self.lbl = tk.Label(self, text=label, bg=T.page, fg=T.text_dim,
                             font=FONT, anchor="w", bd=0,
-                            padx=px(13 + self._indent), pady=px(7))
+                            padx=px(13 + self._indent), pady=px(5))
         self.lbl.pack(side="left", fill="both", expand=True)
         for w in (self, self.lbl):
             w.bind("<Button-1>", self._click)
