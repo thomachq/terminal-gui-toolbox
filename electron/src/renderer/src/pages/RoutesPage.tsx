@@ -113,7 +113,6 @@ export function RoutesPage({ sid }: Props) {
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>路由表</h1>
         <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>点「刷新」读取设备当前路由表。</span>
       </div>
       {err && <div className="rounded-xl px-4 py-2 text-sm whitespace-pre-wrap" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}

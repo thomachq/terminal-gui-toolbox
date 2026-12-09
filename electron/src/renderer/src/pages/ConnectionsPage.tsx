@@ -115,7 +115,6 @@ export function ConnectionsPage({ sessions, activeId, onActive, onConnect, reloa
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>连接</h1>
         <span className="text-[11px] px-2 py-0.5 rounded" style={{ background: sessions.length ? 'var(--ok-soft)' : 'var(--alt)', color: sessions.length ? 'var(--ok)' : 'var(--text-mute)' }}>
           {sessions.length ? `已连接 ${sessions.length}` : '未连接'}
         </span>

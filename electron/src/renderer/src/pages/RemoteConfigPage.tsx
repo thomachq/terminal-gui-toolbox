@@ -70,7 +70,6 @@ export function RemoteConfigPage({ sid }: Props) {
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>远程管理</h1>
         <button className="tt-btn tt-btn-ghost !py-1 ml-auto" onClick={() => run()} disabled={busy}><RefreshCw size={13} /> 刷新</button>
       </div>
       <div className="flex gap-1" style={{ borderBottom: '1px solid var(--border)' }}>

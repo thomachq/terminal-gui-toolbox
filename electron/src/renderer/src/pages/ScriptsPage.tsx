@@ -95,7 +95,6 @@ export function ScriptsPage({ sessions }: Props) {
 
   return (
     <div className="h-full overflow-auto p-7 space-y-4">
-      <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>脚本库</h1>
       {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
       <DataTable columns={cols} rows={rows} rowKey={(r) => r.id}
         searchKeys={['name', 'desc', 'kind']} height={400}

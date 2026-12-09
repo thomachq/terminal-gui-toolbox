@@ -61,7 +61,6 @@ export function FeaturePage({ name, sid }: Props) {
           <Icon size={20} style={{ color: 'var(--brand)' }} />
         </div>
         <div>
-          <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{name}</h1>
           <p className="text-xs" style={{ color: 'var(--text-mute)' }}>
             {sid ? `会话 ${sid.slice(0, 8)}` : '未选择会话'}{ms ? ` · ${ms} ms` : ''}
           </p>

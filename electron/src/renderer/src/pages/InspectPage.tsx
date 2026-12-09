@@ -46,7 +46,6 @@ export function InspectPage({ name, sid, commands }: Props) {
   return (
     <div className="h-full overflow-auto p-7 space-y-4">
       <div className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{name}</h1>
         <div className="ml-auto flex gap-2">
           {commands.map((c, i) => (
             <button key={c.label} onClick={() => { setActive(i); run(i) }}

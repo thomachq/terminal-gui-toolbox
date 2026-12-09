@@ -123,7 +123,6 @@ export function DockerPage({ sid }: Props) {
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>Docker</h1>
         <div className="ml-auto flex gap-2">
           <button className="tt-btn tt-btn-primary !text-xs" onClick={load} disabled={busy}><RefreshCw size={13} /> 重新检测</button>
           <button className="tt-btn tt-btn-secondary !text-xs" onClick={() => setNewForm(true)} disabled={!sid}><Plus size={13} /> 新起容器</button>

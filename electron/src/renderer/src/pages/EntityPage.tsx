@@ -107,7 +107,6 @@ export function EntityPage({ entity, title, fields }: Props) {
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{title}</h1>
         <span className="text-[11px] px-2 py-0.5 rounded" style={{ background: 'var(--alt)', color: 'var(--text-mute)' }}>{rows.length} 条</span>
       </div>
       {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: err.startsWith('已复制') || err.startsWith('链路测试') ? 'var(--ok-soft)' : 'var(--err-soft)', color: err.startsWith('已复制') || err.startsWith('链路测试') ? 'var(--ok)' : 'var(--err)' }}>{err}</div>}

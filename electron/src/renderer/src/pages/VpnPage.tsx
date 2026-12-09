@@ -25,7 +25,6 @@ export function VpnPage({ sid }: Props) {
   return (
     <div className="h-full overflow-auto p-7 space-y-4">
       <div className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>隧道服务管理</h1>
         <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--brand-soft)', color: 'var(--brand-deep)' }}>
           与经典版共用证书
         </span>

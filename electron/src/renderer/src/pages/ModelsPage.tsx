@@ -141,7 +141,6 @@ export function ModelsPage(props?: { onClose?: () => void }) {
   return (
     <div className={`h-full flex flex-col ${compact ? 'p-2 space-y-2' : 'p-5 space-y-3'} overflow-hidden`}>
       <div className="flex items-center gap-2 shrink-0">
-        {!compact && <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>智能体接入</h1>}
         <div className={compact ? 'w-full flex justify-end gap-2' : 'ml-auto flex gap-2'}>
           <button className={`tt-btn ${tab === 'model' ? 'tt-btn-primary' : 'tt-btn-ghost'} ${compact ? '!text-[10px] !py-1' : ''}`} onClick={() => setTab('model')}><Bot size={14} /> 模型服务</button>
           {!compact && <button className={`tt-btn ${tab === 'mcp' ? 'tt-btn-primary' : 'tt-btn-ghost'}`} onClick={() => setTab('mcp')}><PlugZap size={14} /> MCP 服务器</button>}
