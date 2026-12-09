@@ -200,6 +200,16 @@ class DockerPage:
             self.tbl_dk.set_empty(title, hint)
             self.tbl_img.set_empty(title, hint)
             self.tbl_stat.set_empty(title, hint)
+        else:
+            # 可用时必须把三张表都恢复成各自的空状态。否则先探测失败过，
+            # 后面探测成功，没刷新的页签还会挂着「未安装 Docker」，
+            # 出现「Docker 可用」和「当前设备未安装 Docker」同屏的矛盾。
+            self.tbl_dk.set_empty("还没有容器",
+                                  "点「新起容器」从镜像启动一个，或先拉取镜像。")
+            self.tbl_img.set_empty("没有镜像",
+                                   "还没有拉取过镜像。可以用「新起容器」时顺手拉。")
+            self.tbl_stat.set_empty("没有运行中的容器",
+                                    "docker stats 只统计运行中的容器。")
         self.status.set_state(title, "ok" if ok else "warn")
         # 探测本身用的都是 run()（不刷命令日志），所以这里补一条结论。
         # 否则「未安装」这种正常状态在日志里会留下一堆 PowerShell 红字，
