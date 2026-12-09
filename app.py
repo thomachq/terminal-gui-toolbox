@@ -149,7 +149,7 @@ APP_SUB = ("多协议终端工具箱 · SSH / Telnet / 本机 · 设备探测 ·
 NAV_ALIAS = {"fw": "sec", "conn": "hosts"}
 # 主体是「一个大表格 + 工具栏」的页面。这些页压缩而不是加外层滚动条 ——
 # 表格自己有内滚动，再套一层就成了双重滚动（滚轮不知道在滚哪一层）。
-_TABLE_PAGES = {"hosts", "tools", "sys", "files", "routes"}
+_TABLE_PAGES = {"hosts", "tools", "sys", "files", "routes", "sec"}
 
 # 页面内容的「不许再压」下限（逻辑像素）。0/缺省 = 不设。
 # 文件管理：双栏时每栏要有卡片头（~34）+ 路径条（~36）+ 列表头（~28）+ 几行，
@@ -846,6 +846,12 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
                                shrink=key in _TABLE_PAGES,
                                hscroll=key in _HSCROLL_PAGES,
                                min_h=U.px(_MIN_PAGE_H.get(key, 0)))
+            if key == "sec":
+                # 安全中心主体是两张表，表自己已有竖滚动条；外层再挂一条
+                # 会出现同一页左右各一条竖条（用户实测截图），滚起来不知道
+                # 动的是哪一层。这里直接关掉页面级竖滚动，只留表格的。
+                host._auto_hide = False
+                host.vs.pack_forget()
 
             # 页面容器不参与尺寸协商：16 个页面 grid 在 stack 的同一格里，
             # grid 会取「所有子页请求宽度的最大值」当列宽 —— 只要有一页里
