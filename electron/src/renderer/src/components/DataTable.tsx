@@ -12,11 +12,12 @@ type Props<T> = {
   selectedKey?: string; searchKeys?: string[]
   toolbar?: React.ReactNode; height?: number
   searchPlaceholder?: string; countText?: (shown: number, total: number) => string
+  hideSearch?: boolean
 }
 
 export function DataTable<T extends Record<string, unknown>>({
   columns, rows, rowKey, onRowClick, onRowDoubleClick, selectedKey, searchKeys = [],
-  toolbar, height = 520, searchPlaceholder = '搜索…', countText
+  toolbar, height = 520, searchPlaceholder = '搜索…', countText, hideSearch = false
 }: Props<T>) {
   const [q, setQ] = useState('')
   const [widths, setWidths] = useState<Record<string, number>>({})
@@ -44,18 +45,20 @@ export function DataTable<T extends Record<string, unknown>>({
 
   return (
     <div className="tt-card overflow-hidden">
-      <div className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
-        <div className="relative">
-          <Search size={14} className="absolute left-2.5 top-2.5"
-            style={{ color: 'var(--text-mute)' }} />
-          <input value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder={searchPlaceholder} className="tt-input !pl-8 !w-56" />
+      {!hideSearch && (
+        <div className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-2.5"
+              style={{ color: 'var(--text-mute)' }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder={searchPlaceholder} className="tt-input !pl-8 !w-56" />
+          </div>
+          <span className="text-xs" style={{ color: 'var(--text-mute)' }}>
+            {countText ? countText(filtered.length, rows.length) : `${filtered.length} / ${rows.length} 条`}
+          </span>
+          <div className="ml-auto flex gap-2">{toolbar}</div>
         </div>
-        <span className="text-xs" style={{ color: 'var(--text-mute)' }}>
-          {countText ? countText(filtered.length, rows.length) : `${filtered.length} / ${rows.length} 条`}
-        </span>
-        <div className="ml-auto flex gap-2">{toolbar}</div>
-      </div>
+      )}
       <div className="overflow-auto" style={{ maxHeight: height }}>
         <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
           <thead className="sticky top-0 z-10" style={{ background: 'var(--alt)' }}>

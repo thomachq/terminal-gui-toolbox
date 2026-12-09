@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Clipboard, KeyRound, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import { DataTable, type Column } from '../components/DataTable'
 
@@ -58,11 +57,8 @@ export function ApiPage() {
       String((r.device as Record<string, string>)?.os_name || '—') },
     { key: 'alive', title: '状态', width: 80, render: (r) => r.alive ? '在线' : '已断开' },
     { key: 'idle_seconds', title: '空闲', width: 70, render: (r) => `${Number(r.idle_seconds || 0)}s` },
-    { key: 'execs', title: '命令数', width: 70, render: (r) => String(r.execs || 0) },
-    { key: 'actions', title: '操作', width: 90, render: (r) => (
-      <button className="tt-btn tt-btn-ghost !px-1 !py-0.5 !text-[10px]"
-        onClick={() => api.close(String(r.id)).then(load).catch((e) => setErr(String(e)))}>断开</button>
-    ) }
+    { key: 'execs', title: '命令数', width: 76, render: (r) => String(r.execs || 0) },
+    { key: 'reconnects', title: '重连', width: 64, render: (r) => String(r.reconnects || 0) }
   ]
   const epCols: Column<{ m: string; path: string; desc: string }>[] = [
     { key: 'm', title: '方法', width: 76 },
@@ -72,14 +68,16 @@ export function ApiPage() {
 
   return (
     <div className="h-full overflow-auto p-6 space-y-4">
-      <div className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>智能体接入</h1>
-        <button className="tt-btn tt-btn-ghost !py-1" onClick={load}><RefreshCw size={13} /></button>
-      </div>
       {err && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--err-soft)', color: 'var(--err)' }}>{err}</div>}
       {msg && <div className="rounded-xl px-4 py-2 text-sm" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>{msg}</div>}
 
       <div className="tt-card p-5">
+        <div className="flex items-start gap-3 mb-3">
+          <div>
+            <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>智能体接入</div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-mute)' }}>本地 HTTP API · 连接保持由服务端负责</div>
+          </div>
+        </div>
         <div className="flex items-center gap-3 mb-2">
           <span className="font-semibold" style={{ color: 'var(--text)' }}>
             {st?.running ? '本地 API 正在运行' : '服务未启动'}
@@ -114,25 +112,26 @@ export function ApiPage() {
           <div className="mt-3 rounded-lg p-2 text-xs flex items-center gap-2"
             style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>
             <code className="flex-1 break-all">{newToken}</code>
-            <button className="tt-btn tt-btn-ghost !px-2" onClick={() => copy(newToken, '新令牌')}><Clipboard size={12} /></button>
+            <button className="tt-btn tt-btn-ghost !px-2" onClick={() => copy(newToken, '新令牌')}>复制</button>
           </div>
         )}
         <div className="flex flex-wrap gap-2 mt-4">
-          <button className="tt-btn tt-btn-secondary" onClick={() => copy(st?.url || '', '地址')}><Clipboard size={13} /> 复制地址</button>
-          <button className="tt-btn tt-btn-ghost" onClick={rotate}><KeyRound size={13} /> 重置令牌</button>
+          <button className="tt-btn tt-btn-secondary" onClick={() => copy(st?.token_masked || '', '令牌')}>复制令牌</button>
+          <button className="tt-btn tt-btn-ghost" onClick={rotate}>重置令牌</button>
           <button className="tt-btn tt-btn-secondary" onClick={() => copy(
-            `接口：${st?.url || ''}\n鉴权：Authorization: Bearer <令牌>\n完整接口：${st?.url || ''}/v1/openapi.json`, '智能体说明')}>
-            <Clipboard size={13} /> 给智能体的说明</button>
+            `接口：${st?.url || ''}\n鉴权：Authorization: Bearer <令牌>\n完整接口：${st?.url || ''}/v1/openapi.json`, '智能体说明')}>给智能体的说明</button>
           <button className="tt-btn tt-btn-ghost" onClick={() => window.alert(
-            `API 设置（端口/保活/闲置回收）在 data/api.json 里改；改完重启程序生效。\n\n当前：host=${st?.host}  port=${st?.port}  keepalive=${st?.keepalive}  idle_ttl=${st?.idle_ttl}`)}>
-            <Settings2 size={13} /> API 设置</button>
+            `API 设置（端口/保活/闲置回收）在 data/api.json 里改；改完重启程序生效。\n\n当前：host=${st?.host}  port=${st?.port}  keepalive=${st?.keepalive}  idle_ttl=${st?.idle_ttl}`)}>API 设置</button>
         </div>
       </div>
 
       <div className="tt-card p-4">
-        <div className="font-semibold mb-2 text-sm" style={{ color: 'var(--text)' }}>连接池</div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>连接池</div>
+          <div className="text-[11px]" style={{ color: 'var(--text-mute)' }}>智能体建的连接会一直留在这里，直到被关掉</div>
+        </div>
         <DataTable columns={sessCols} rows={sessions} rowKey={(r) => String(r.id || '')}
-          searchKeys={['id']} />
+          searchKeys={['id']} hideSearch />
       </div>
 
       <div className="tt-card p-4">
@@ -141,7 +140,7 @@ export function ApiPage() {
             （全部含请求字段说明见 /v1/openapi.json）</span>
         </div>
         <DataTable columns={epCols} rows={[...EP_EXTRA, ...(st?.endpoints || []).filter((e) => e.m)]}
-          rowKey={(r) => `${r.m}-${r.path}`} searchKeys={['path', 'desc']} />
+          rowKey={(r) => `${r.m}-${r.path}`} searchKeys={['path', 'desc']} hideSearch />
       </div>
     </div>
   )
