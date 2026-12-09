@@ -158,7 +158,7 @@ _TABLE_PAGES = {"hosts", "tools", "sys", "files", "routes", "sec"}
 # 压到 240 逻辑像素以下就连工具条都被裁（实测 1200x760 窗口里 tools/sys/routes
 # 各有 4~16 个控件落在视口外，滚也滚不到）。到那个份上不如让整页滚。
 _MIN_PAGE_H = {"files": 400, "hosts": 260, "tools": 260, "sys": 260,
-               "routes": 260}
+               "routes": 260, "web": 1000}
 
 # 需要页面级横向滚动条的页：内容本身有不可压缩的宽度，视口一窄右边就被切。
 # 目前只有隧道页那种「一行排好几个输入框」的表单（实测 Entry + Combobox

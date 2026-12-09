@@ -87,7 +87,10 @@ export function CronPage({ sid, sessions }: Props) {
     const t = await api.core<string>('cron.remove_raw', { text: rawText, raw: r.raw })
     await write('crontab', t.result, '删除任务')
   }
-  const runOnce = (r: Job) => api.exec(sid, r.command, 60).then((x) => setErr(`执行 rc=${x.rc}\n${x.out || x.err}`))
+  const runOnce = (r: Job) => api.exec(sid, r.command, 60).then((x) => {
+    if (x.rc !== 0) setErr(`执行失败 rc=${x.rc}\n${x.err || x.out}`)
+    else { setErr(''); appendLog(`[立即执行] ${r.command} · rc=0`) }
+  })
 
   const visible = rows.filter((r) => {
     if (source === SOURCES[0]) return true

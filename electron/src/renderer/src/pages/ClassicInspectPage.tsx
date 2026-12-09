@@ -103,20 +103,19 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
         </div>
       )}
 
-      {targetLabel && (
-        <div className="tt-card p-4 flex items-center gap-3">
-          <span className="text-xs" style={{ color: 'var(--text-dim)' }}>{targetLabel}</span>
-          <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="主机名或 IP，留空则对本机执行"
-            className="tt-input !text-xs flex-1" />
-        </div>
-      )}
-
       {cards.map((card, ci) => (tabs.length > 0 && ci !== cardIdx ? null : (
         <div key={card.title} className="tt-card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <b className="text-sm" style={{ color: 'var(--text)' }}>{card.title}</b>
             {card.hint && <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>{card.hint}</span>}
           </div>
+          {targetLabel && ci === 0 && (
+            <div className="flex items-center gap-3">
+              <span className="text-xs" style={{ color: 'var(--text-dim)' }}>{targetLabel}</span>
+              <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="主机名或 IP，留空则对本机执行"
+                className="tt-input !text-xs flex-1" />
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {card.tools.map((t, ti) => (
               <button key={t.label} onClick={() => { setCardIdx(ci); setToolIdx(ti); run(ci, ti) }}
