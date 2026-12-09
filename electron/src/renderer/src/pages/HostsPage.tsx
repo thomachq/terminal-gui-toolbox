@@ -140,14 +140,23 @@ export function HostsPage({ sessions, onConnect, reloadSessions, activeId, onAct
 
   const cols: Column<Host>[] = [
     // 经典版 HOST_COLS 的第一列是动作列：连接/断开 + 编辑，都是文字按钮。
-    { key: 'act', title: '', width: 132, render: (r) => (
-      <div className="flex items-center gap-1 whitespace-nowrap">
-        <button className="tt-btn tt-btn-ghost !px-2 !py-0.5 !text-[10px]"
-          onClick={(e) => { e.stopPropagation(); connectWithSecret(r) }}>连接</button>
-        <button className="tt-btn tt-btn-ghost !px-2 !py-0.5 !text-[10px]"
-          onClick={(e) => { e.stopPropagation(); openEdit(r) }}>编辑</button>
-      </div>
-    ) },
+    { key: 'act', title: '', width: 132, render: (r) => {
+      const live = sessions.find((s) => s.note === r.name || s.device?.hostname === r.name)
+      return (
+        <div className="flex items-center gap-1 whitespace-nowrap">
+          {live ? (
+            <button className="tt-btn tt-btn-ghost !px-2 !py-0.5 !text-[10px]"
+              style={{ color: 'var(--err)' }}
+              onClick={(e) => { e.stopPropagation(); api.close(live.id).then(reloadSessions).catch(() => {}) }}>断开</button>
+          ) : (
+            <button className="tt-btn tt-btn-ghost !px-2 !py-0.5 !text-[10px]"
+              onClick={(e) => { e.stopPropagation(); connectWithSecret(r) }}>连接</button>
+          )}
+          <button className="tt-btn tt-btn-ghost !px-2 !py-0.5 !text-[10px]"
+            onClick={(e) => { e.stopPropagation(); openEdit(r) }}>编辑</button>
+        </div>
+      )
+    } },
     { key: 'state', title: '状态', width: 86, render: (r) => {
       const s = status[r.name]
       const local = String(r.proto || '').toLowerCase() === 'local'
