@@ -572,23 +572,21 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
         self.cb_target.bind("<<ComboboxSelected>>", self._target_pick)
         self.pill_target = U.Pill(strip, "未连接", "mute", font=U.FONT_XS)
         self.pill_target.pack(side="left", padx=(U.px(8), 0))
-        U.RoundButton(strip, "去连接…", lambda: self._show("hosts"),
-                      variant="ghost", font=U.FONT_XS, height=24,
-                      padx=10).pack(side="right")
+        # 「去连接…」只是跳到主机管理页，既不建立会话也不改变操作目标，
+        # 用户实测点了没用；需要连设备直接用顶栏标签或主机管理页。
         self._target_map: dict[str, str] = {}
         self._rebuild_devstrip()
 
     def _rebuild_devstrip(self) -> None:
-        """按当前会话重填下拉：本机 + 每个已连接设备。
+        """按当前会话重填下拉：只列真正已连接的设备。
 
-        只列「已连接」的会话 —— 运维工具发的是命令，没会话就发不出去，
-        摆一台连不上的进来只会让人以为能点。要连新机器走右上角「去连接…」。
+        「本机 · Windows」那条 sid="" 的伪目标已删除：它不会把本机会话
+        接上，只会显示「未连接」，用户实测点了没用。
         """
         cb = getattr(self, "cb_target", None)
         if cb is None:
             return
         active = str(self.sessions.active_id or "")
-        local_os = "Windows" if sys.platform == "win32" else "Linux"
         self._target_map = {}
         vals: list[str] = []
 
@@ -600,16 +598,22 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             self._target_map[lab] = sid
             vals.append(lab)
 
-        _add(f"本机 · {local_os}", "")
         for slot in self.sessions:
             try:
                 alive = bool(slot.alive())
             except Exception:  # noqa: BLE001
                 alive = False
             _add(f"{slot.label}{'' if alive else '（离线）'}", slot.sid)
-        cb["values"] = vals
-        cb.set(next((k for k, v in self._target_map.items() if v == active),
-                    vals[0]))
+        if not vals:
+            cb.configure(state="normal")
+            cb["values"] = ["（未连接设备）"]
+            cb.set("（未连接设备）")
+            cb.configure(state="disabled")
+        else:
+            cb.configure(state="readonly")
+            cb["values"] = vals
+            cb.set(next((k for k, v in self._target_map.items() if v == active),
+                        vals[0]))
         self._sync_target_pill()
 
     def _sync_target_pill(self) -> None:
@@ -618,7 +622,8 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             return
         active = str(self.sessions.active_id or "")
         if not active:
-            alive = self._local_live()
+            # 伪“本机”目标已移除；没有活动会话就是未连接，不再看本机进程。
+            alive = False
         else:
             slot = self.sessions.get(active)
             try:
