@@ -28,6 +28,7 @@ type Props = {
   tabs?: string[]
   cards: CardSpec[]
   targetLabel?: string
+  windows?: boolean        // 当前会话是不是 Windows（Ping 参数不同）
   viewTabs?: string[]      // 明细分段（如 磁盘/进程/原始输出），按顺序对应各工具
   kv?: { key: string; label: string }[]
   refreshLabel?: string
@@ -39,7 +40,7 @@ type Props = {
  * core 解析，结果按该工具的 columns 显示。不是通用占位 —— 页面结构、文案、
  * 表格列全部由各页规格给出，与 docs/界面对齐规格-逐页.md 一一对应。
  */
-export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLabel, viewTabs, kv, refreshLabel = '重新探测' }: Props) {
+export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLabel, windows, viewTabs, kv, refreshLabel = '重新探测' }: Props) {
   const [cardIdx, setCardIdx] = useState(0)
   const [toolIdx, setToolIdx] = useState(0)
   const [tab, setTab] = useState(tabs[0] || '')
@@ -60,14 +61,20 @@ export function ClassicInspectPage({ name, sid, hint, tabs = [], cards, targetLa
     if (!c) return
     setBusy(true); setErr(''); setRaw(''); setRows([])
     try {
-      const cmd = target && targetLabel ? `${c.cmd} ${target}` : c.cmd
+      let cmd = c.cmd
+        .replaceAll('{pingFlag}', windows ? '-n' : '-c')
+        .replaceAll('{target}', target || '127.0.0.1')
+      if (!c.cmd.includes('{target}') && target && targetLabel) cmd += ` ${target}`
       const res = await api.exec(sid, cmd, 60)
       const text = res.out || ''
       setRaw(text)
+      if (res.rc !== 0 && !text) throw new Error(res.err || `命令失败，退出码 ${res.rc}`)
       if (c.parser) {
         const r = await api.core<unknown[]>(c.parser, { ...(c.parserArgs || {}), [c.argKey || 'text']: text })
         const list = Array.isArray(r.result) ? r.result : []
         setRows(list.map((x, i) => ({ ...(x as Record<string, unknown>), __i: i })))
+        if (!list.length && res.rc !== 0) setErr(res.err || `命令失败，退出码 ${res.rc}；可看“原始输出”`)
+        else if (!list.length && text) setErr('没有解析到结构化结果，可切到“原始输出”查看')
       } else {
         setRows(text.split('\n').filter(Boolean).slice(0, 200).map((line, i) => ({ line: i + 1, text: line })))
       }

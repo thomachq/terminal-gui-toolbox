@@ -163,11 +163,12 @@ export default function App() {
           { title: '操作记录', tools: [] }
         ]} />
       case '网络工具': return <ClassicInspectPage name="网络工具" sid={active} targetLabel="主机 / IP"
+        windows={/windows/i.test(String(sessions.find((s) => s.id === active)?.device?.os_name || ''))}
         hint="留空则对本机执行"
         tabs={['表格', '原始输出']}
         cards={[
           { title: '目标', hint: '主机 / IP — 留空则对本机执行', tools: [
-            { label: 'Ping 测试', cmd: "ping -c 4", parser: 'net.ping_series',
+            { label: 'Ping 测试', cmd: "ping {pingFlag} 4 {target}", parser: 'net.ping_series',
               columns: [{ key: 'seq', title: '序号' }, { key: 'rtt', title: '往返 (ms)' }] },
             { label: '路由追踪', cmd: "traceroute", parser: 'net.traceroute_rows',
               columns: [{ key: 'hop', title: '跳' }, { key: 'host', title: '节点' }, { key: 'avg', title: 'RTT (ms)' }, { key: 'raw', title: '原始' }] },
