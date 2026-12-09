@@ -335,6 +335,7 @@ while ($true) {
     $pp = Get-Process -Id $Parent -ErrorAction SilentlyContinue
     if (-not $pp) { break }
   }
+  try {
   Get-ChildItem -LiteralPath $Dir -Filter 'req-*.json' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object {
     $reqPath = $_.FullName
     $job = $null
@@ -370,12 +371,16 @@ while ($true) {
       }
       $out = ''
       $err = ''
-      if (Test-Path $outF) { $out = [IO.File]::ReadAllText($outF, [Text.Encoding]::UTF8) }
-      if (Test-Path $errF) { $err = [IO.File]::ReadAllText($errF, [Text.Encoding]::UTF8) }
+      if (Test-Path $outF) { $out = [IO.File]::ReadAllText($outF, [Text.Encoding]::Default) }
+      if (Test-Path $errF) { $err = [IO.File]::ReadAllText($errF, [Text.Encoding]::Default) }
       Remove-Item -LiteralPath $outF, $errF -Force -ErrorAction SilentlyContinue
       Write-Json (Join-Path $Dir ("res-$jid.json")) @{ id = $jid; rc = $rc; out = $out; err = $err; ms = [int]$sw.ElapsedMilliseconds }
+      [IO.File]::AppendAllText((Join-Path $Dir 'serve.log'), ("{0} job {1} rc={2} ms={3}" -f [DateTime]::UtcNow.ToString('o'), $jid, $rc, [int]$sw.ElapsedMilliseconds))
       Remove-Item -LiteralPath $reqPath -Force -ErrorAction SilentlyContinue
     }
+  }
+  } catch {
+    [IO.File]::AppendAllText((Join-Path $Dir 'serve.log'), ("{0} LOOP FAIL {1}" -f [DateTime]::UtcNow.ToString('o'), $_.Exception.Message))
   }
   Start-Sleep -Milliseconds 20
 }

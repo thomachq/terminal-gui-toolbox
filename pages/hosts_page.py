@@ -1139,6 +1139,23 @@ class HostsPage:
         self.v_proto.set("local")
         self._proto_changed()
         self.do_connect()
+        # 本机也有档案时打一次「最近连接」：以前只有 _host_apply 那条路会
+        # touch，点“本地终端”连上后清单仍显示“从未连接”，与远程档案不一致。
+        try:
+            import socket
+            host = socket.gethostname()
+            rec = next((p for p in self.profiles.profiles
+                        if str(p.get("name") or "") == host
+                        or (str(p.get("proto") or "").lower() == "local"
+                            and str(p.get("name") or "") == host)), None)
+            if rec is None:
+                rec = next((p for p in self.profiles.profiles
+                            if str(p.get("host") or "").lower() in
+                            ("localhost", "127.0.0.1")), None)
+            if rec:
+                self.profiles.upsert(H.touch(rec))
+        except Exception:  # noqa: BLE001
+            pass
         try:
             self.after(400, self.open_terminal)
         except (AttributeError, tk.TclError):
