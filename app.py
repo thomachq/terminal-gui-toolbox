@@ -140,7 +140,7 @@ def _sudo_pw_maybe_wrong(msg: str) -> bool:
     return any(k in t for k in _SUDO_PW_HINTS)
 
 APP_NAME = "Terminal GUI Toolbox"
-APP_VER = "1.0.41"
+APP_VER = "1.0.42"
 APP_SUB = ("多协议终端工具箱 · SSH / Telnet / 本机 · 设备探测 · 安全中心 / 数据库 / "
            "计划任务 / Web 服务 · AI 运维")
 
@@ -324,6 +324,8 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
         self._toast_job = None
         self._tray: Tray | None = None
         self._tray_hint_win: tk.Toplevel | None = None
+        self._tray_retry_at = 0.0
+        self._tray_retry_n = 0
         self._close_to_tray = False
         self._dk_probed = False
         self._web_probed = False
@@ -1046,6 +1048,28 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             self._tray = None
             self._log_raw("meta", f"[托盘] 初始化失败：{e}\n")
 
+    def _tray_retry(self) -> None:
+        """托盘首次起不来时后台重试。
+
+        开机自启最容易踩：登录瞬间 explorer 还没建好任务栏，Shell_NotifyIcon
+        必然失败，于是整个生命周期都没有图标 —— 用户点「隐藏到托盘」只会
+        最小化，还以为功能坏了。这里每 5 秒试一次，最多 12 次（约 1 分钟）。
+        """
+        import time as _t
+        if self._tray is not None and getattr(self._tray, "running", False):
+            return
+        # 只重试真正的 Tray；测试里塞的假托盘不该被换成真托盘
+        if self._tray is not None and not isinstance(self._tray, Tray):
+            return
+        if self._tray_retry_n >= 12:
+            return
+        now = _t.monotonic()
+        if now < self._tray_retry_at:
+            return
+        self._tray_retry_n += 1
+        self._tray_retry_at = now + 5.0
+        self._init_tray()
+
     def _tray_menu(self):
         m = tk.Menu(self, tearoff=0)
         m.add_command(label="显示主窗口", command=self._show_from_tray)
@@ -1078,6 +1102,15 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             self.iconify()
             self.toast("托盘不可用，已最小化到任务栏", "warn")
             return
+        # 只有图标**真的**在任务栏上才允许隐藏窗口。
+        # `running` 只说明当初 NIM_ADD 成功过 —— explorer 重启（远程桌面重连、
+        # 改分辨率、explorer 崩溃）会把托盘区清空而标志位不变，这时候照旧
+        # withdraw，用户看到的就是「提示已收进托盘，可托盘里什么都没有」，
+        # 窗口也找不回来。所以先问 shell 要图标矩形，拿不到就补注册一次。
+        if not self._tray_ready():
+            self.iconify()
+            self.toast("托盘图标没挂上，先最小化到任务栏", "warn")
+            return
         self.withdraw()
         # 系统气泡在 Win11 上经常被「专注助手」吞掉，用户就以为程序没了。
         # 所以除了气泡，再自己画一个悬浮提示 —— 这个是自绘窗口，一定看得见。
@@ -1087,6 +1120,23 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             pass
         self._tray_hint()
 
+    def _tray_ready(self) -> bool:
+        """托盘图标此刻可用吗？不可用时试着重挂一次（explorer 重启后的补救）。"""
+        tray = self._tray
+        if tray is None or not getattr(tray, "running", False):
+            return False
+        check = getattr(tray, "visible", None)
+        try:
+            if check is not None and check():
+                return True
+            readd = getattr(tray, "_add_icon", None)
+            if readd is not None and readd():
+                if check is None or check():
+                    return True
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+
     def _tray_hint(self) -> None:
         """收起后给一个自绘小提示：图标去哪了、怎么彻底退出。
 
@@ -1095,10 +1145,31 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
         """
         self._hide_tray_hint()
         try:
-            area = winstate.work_area()
+            # 拿得到图标矩形就贴着图标弹 —— 用户能直接看到「就是这一个」，
+            # 比在角落弹一句「图标在右下角」有用得多。拿不到（图标在溢出区
+            # 里、或被系统隐藏）才退回右下角。
+            area = self._usable_area()
             w, h = U.px(376), U.px(92)
-            x = area[0] + area[2] - w - U.px(16)
-            y = area[1] + area[3] - h - U.px(16)
+            x = y = None
+            try:
+                rect = self._tray.icon_rect() if self._tray else None
+            except Exception:  # noqa: BLE001
+                rect = None
+            if rect:
+                ix, iy, iw, ih = rect
+                # 图标上方居中；贴顶时改放下方
+                x = ix + iw // 2 - w // 2
+                y = iy - h - U.px(8)
+                if y < area[1]:
+                    y = iy + ih + U.px(8)
+                # 夹回工作区，别让提示窗跑到屏幕外
+                x = max(area[0] + U.px(8),
+                        min(x, area[0] + area[2] - w - U.px(8)))
+                y = max(area[1] + U.px(8),
+                        min(y, area[1] + area[3] - h - U.px(8)))
+            if x is None or y is None:
+                x = area[0] + area[2] - w - U.px(16)
+                y = area[1] + area[3] - h - U.px(16)
             win = tk.Toplevel(self)
             win.overrideredirect(True)
             win.attributes("-topmost", True)
@@ -1109,9 +1180,11 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
             U.wlabel(body, "已收进系统托盘", "card",
                      (U.FONT_FAMILY, 10, "bold")).pack(
                 fill="x", padx=U.px(12), pady=(U.px(10), 0))
-            U.wlabel(body,
-                     "图标在任务栏右下角的「︿」里，双击恢复。\n"
-                     "右键图标 → 退出，才是真正结束进程。",
+            # 定位到图标时就别说「右下角」，直接指它就是眼前这个
+            where = ("就是下面这个图标，双击恢复。\n"
+                     if rect else
+                     "图标在任务栏右下角的「︿」里，双击恢复。\n")
+            U.wlabel(body, where + "右键图标 → 退出，才是真正结束进程。",
                      "mute", U.FONT_XS, justify="left").pack(
                 fill="x", padx=U.px(12), pady=(U.px(2), U.px(10)))
             win.bind("<Button-1>", lambda _e: self._hide_tray_hint())
@@ -1157,9 +1230,45 @@ class ToolboxApp(RoutesPage, RemotePage, SecurityPage, DbPage, CronPage,
                     pass
         except Exception:  # noqa: BLE001  单实例是锦上添花，不能拖垮主循环
             pass
+        # 窗口藏在托盘里、图标却被 explorer 带走了（远程桌面重连 / 改分辨率 /
+        # explorer 崩溃）：此时既没有窗口也没有图标，用户除了杀进程没别的办法。
+        # 每秒查一次图标是否还在，不在就先补挂，补不上就把窗口放回来 ——
+        # 「窗口回来」永远比「静默消失」好。
+        try:
+            self._tray_rescue()
+        except Exception:  # noqa: BLE001
+            pass
+        # 托盘压根没起来（开机自启撞上 explorer 未就绪）→ 后台补几次
+        try:
+            self._tray_retry()
+        except Exception:  # noqa: BLE001
+            pass
         try:
             self.after(700, self._wake_poll)
         except tk.TclError:
+            pass
+
+    def _tray_rescue(self) -> None:
+        """窗口已收起但托盘图标没了 → 补挂图标，补不上就恢复窗口。"""
+        tray = getattr(self, "_tray", None)
+        if tray is None or not getattr(tray, "running", False):
+            return
+        if self.state() != "withdrawn":
+            return
+        check = getattr(tray, "visible", None)
+        try:
+            if check is not None and check():
+                return
+            readd = getattr(tray, "_add_icon", None)
+            if readd is not None and readd() and (check is None or check()):
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        self._show_from_tray()
+        try:
+            self.status.set_state(
+                "托盘图标丢失，已把窗口放回来（可再点一次隐藏）", "warn")
+        except (AttributeError, tk.TclError):
             pass
 
     def _on_close(self) -> None:

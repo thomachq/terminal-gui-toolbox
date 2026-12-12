@@ -17,6 +17,7 @@ import ctypes
 import ctypes.wintypes as wt
 import sys
 import threading
+import time
 
 WM_USER = 0x0400                   # wintypes 里没有这个常量，自己定
 WM_TRAY = WM_USER + 20             # 自定义回调消息
@@ -52,6 +53,129 @@ class NOTIFYICONDATAW(ctypes.Structure):
     ]
 
 
+class NOTIFYICONIDENTIFIER(ctypes.Structure):
+    """Shell_NotifyIconGetRect 的入参：用 (hWnd, uID) 定位我们那一个图标。"""
+    _fields_ = [
+        ("cbSize", wt.DWORD),
+        ("hWnd", wt.HWND),
+        ("uID", wt.UINT),
+        ("guidItem", ctypes.c_byte * 16),
+    ]
+
+
+class _RECT(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+# ---------------------------------------------------------------- 窗口类（进程级）
+# 为什么放在模块级只注册一次：
+#   窗口类名在全进程唯一，第二次 `RegisterClassW` 必然失败，但**窗口过程指针
+#   仍是第一次注册的那个**。原来每个 Tray 实例各注册一次、各持一个回调对象，
+#   一旦前一个对象被回收，类里存的就是悬空指针 —— 消息一到就 ACCESS_VIOLATION
+#   （实测：同一进程先后建两个托盘，100% 崩，只是有时崩在退出阶段没被发现）。
+#   改成：类只注册一次，回调对象存模块级永不释放，用 hwnd 查真实实例。
+_CLASS_NAME = "TerminalToolboxTrayWnd"
+_TASKBAR_MSG = 0
+_WNDPROC_REF = None
+_CLASS_READY = False
+_CLASS_LOCK = threading.Lock()
+_TRAYS: dict[int, "Tray"] = {}
+_RECT_FN_READY = False
+
+
+def _ensure_class() -> bool:
+    """注册（或确认已注册）托盘隐藏窗口的窗口类。
+
+    进程内可能有多个 Tray 先后 start（测试、重启托盘），而 RegisterClassW
+    不是线程安全的：两个线程同时进来会有一个拿到 ERROR_CLASS_ALREADY_EXISTS，
+    但此时类还没注册完，窗口过程指针可能是空的。加锁串行化。
+    """
+    global _TASKBAR_MSG, _WNDPROC_REF, _CLASS_READY
+    if _CLASS_READY:
+        return True
+    with _CLASS_LOCK:
+        if _CLASS_READY:
+            return True
+        return _ensure_class_locked()
+
+
+def _ensure_class_locked() -> bool:
+    global _TASKBAR_MSG, _WNDPROC_REF, _CLASS_READY
+    try:
+        u = ctypes.windll.user32
+        k = ctypes.windll.kernel32
+
+        u.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+        u.DefWindowProcW.restype = ctypes.c_longlong
+        u.RegisterWindowMessageW.restype = wt.UINT
+        u.RegisterWindowMessageW.argtypes = [wt.LPCWSTR]
+        u.CreateWindowExW.restype = wt.HWND
+        u.CreateWindowExW.argtypes = [
+            wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wt.HWND, wt.HMENU, wt.HINSTANCE, ctypes.c_void_p]
+        u.DestroyWindow.argtypes = [wt.HWND]
+
+        # explorer 重启（远程桌面重连 / 改分辨率 / explorer 崩溃）后广播这个
+        # 消息。不处理的话，图标跟着旧任务栏一起消失，再也注册不回来。
+        try:
+            _TASKBAR_MSG = int(u.RegisterWindowMessageW("TaskbarCreated") or 0)
+        except Exception:  # noqa: BLE001
+            _TASKBAR_MSG = 0
+
+        WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_longlong, wt.HWND, wt.UINT,
+                                     wt.WPARAM, wt.LPARAM)
+
+        def wndproc(hwnd, msg, wparam, lparam):
+            tray = _TRAYS.get(int(hwnd))
+            if _TASKBAR_MSG and msg == _TASKBAR_MSG:
+                # 图标已经跟旧任务栏一起没了：重加一次。
+                if tray is not None:
+                    tray._add_icon()
+                return 0
+            if msg == WM_TRAY:
+                if tray is not None:
+                    low = int(lparam) & 0xFFFF
+                    if low == WM_RBUTTONUP:
+                        tray._post(tray._show_menu)
+                    elif low == WM_LBUTTONDBLCLK and tray.on_show:
+                        tray._post(tray.on_show)
+                return 0
+            if msg == WM_CLOSE:
+                u.DestroyWindow(hwnd)
+                return 0
+            if msg == WM_DESTROY:
+                u.PostQuitMessage(0)
+                return 0
+            return u.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        _WNDPROC_REF = WNDPROC(wndproc)
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [
+                ("style", wt.UINT), ("lpfnWndProc", WNDPROC),
+                ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wt.HINSTANCE), ("hIcon", wt.HICON),
+                ("hCursor", wt.HANDLE), ("hbrBackground", wt.HBRUSH),
+                ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR),
+            ]
+
+        wc = WNDCLASSW()
+        wc.lpfnWndProc = _WNDPROC_REF
+        wc.hInstance = k.GetModuleHandleW(None)
+        wc.lpszClassName = _CLASS_NAME
+        u.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+        u.RegisterClassW.restype = ctypes.c_ushort
+        u.RegisterClassW(ctypes.byref(wc))
+        # 注册失败（ERROR_CLASS_ALREADY_EXISTS = 1410）也算就绪：类已经在了，
+        # 而且回调是同一个模块级对象，不存在悬空指针。
+        _CLASS_READY = True
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class Tray:
     """一个托盘图标 + 右键菜单 + 双击显示主窗。"""
 
@@ -75,6 +199,10 @@ class Tray:
         self._icon = None
         self._running = False
         self._wndproc_ref = None
+        # TaskbarCreated：explorer 重启后广播的自定义消息。收到就必须重新
+        # Shell_NotifyIcon(NIM_ADD)，否则图标永远回不来（远程桌面重连 /
+        # 改分辨率 / explorer 崩溃都会触发）。
+        self._taskbar_msg = 0
         self.last_error = ""
 
     # ------------------------------------------------------------ 生命周期
@@ -99,6 +227,14 @@ class Tray:
         if not self._running or not self._hwnd:
             return
         try:
+            # 先摘图标再销毁窗口：窗口没了之后 hwnd 已失效，这时候再
+            # NIM_DELETE 是拿野句柄问 shell 要图标，行为没有保证（实测会
+            # 在托盘线程里抛 access violation）。
+            nid = self._make_nid(0)
+            ctypes.windll.shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             u = ctypes.windll.user32
             u.PostMessageW(self._hwnd, WM_CLOSE, 0, 0)
         except Exception:  # noqa: BLE001
@@ -118,6 +254,45 @@ class Tray:
         except Exception:  # noqa: BLE001
             pass
 
+    def visible(self) -> bool:
+        """图标此刻真的在任务栏上吗？
+
+        `running` 只代表「线程起来时 NIM_ADD 成功过」，explorer 重启后会清空
+        托盘区而我们的标志位还是 True —— 用户看到的就是「提示收进托盘，但
+        托盘里什么都没有」。这里直接问 shell 要图标矩形：拿得到才算在。
+        explorer 没起来 / 系统不支持时返回 False，宁可让调用方退化成最小化。
+        """
+        return self.icon_rect() is not None
+
+    def icon_rect(self) -> tuple[int, int, int, int] | None:
+        """图标在屏幕上的矩形 (x, y, w, h)；不在任务栏上返回 None。
+
+        提示窗要贴着图标弹，用户才一眼看出「就是它，藏在︿里」。
+        """
+        if not self._running or not self._hwnd:
+            return None
+        try:
+            global _RECT_FN_READY
+            fn = ctypes.windll.shell32.Shell_NotifyIconGetRect
+            if not _RECT_FN_READY:
+                # 声明一次即可。不声明时 64 位下把结构体指针按 c_int 传，
+                # 有概率触发 access violation（实测存在）。
+                fn.argtypes = [ctypes.POINTER(NOTIFYICONIDENTIFIER),
+                               ctypes.POINTER(_RECT)]
+                fn.restype = ctypes.c_long
+                _RECT_FN_READY = True
+            nid = NOTIFYICONIDENTIFIER()
+            nid.cbSize = ctypes.sizeof(NOTIFYICONIDENTIFIER)
+            nid.hWnd = self._hwnd
+            nid.uID = 1
+            rect = _RECT()
+            if fn(ctypes.byref(nid), ctypes.byref(rect)) != 0:
+                return None
+            return (rect.left, rect.top,
+                    rect.right - rect.left, rect.bottom - rect.top)
+        except (AttributeError, OSError, ValueError):
+            return None
+
     # ------------------------------------------------------------ 内部
     def _make_nid(self, flags: int) -> NOTIFYICONDATAW:
         nid = NOTIFYICONDATAW()
@@ -127,6 +302,32 @@ class Tray:
         nid.uFlags = flags
         return nid
 
+    def _add_icon(self) -> bool:
+        """向 shell 登记我们这一个图标（首次 + explorer 重启后都要走）。"""
+        try:
+            nid = self._make_nid(NIF_MESSAGE | NIF_ICON | NIF_TIP)
+            nid.uCallbackMessage = WM_TRAY
+            nid.hIcon = self._icon or 0
+            nid.szTip = self.title[:127]
+            return bool(ctypes.windll.shell32.Shell_NotifyIconW(
+                NIM_ADD, ctypes.byref(nid)))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _readd_with_retry(self, tries: int = 4, delay: float = 0.5) -> bool:
+        """重试登记图标（开机自启时 explorer 还没就绪的兜底）。
+
+        只在托盘线程里跑，不能在这里 sleep 等太久 —— 但要等 explorer 把
+        任务栏建出来，所以按固定间隔试几次。失败也不报错：TaskbarCreated
+        广播迟早会来，那时还会再补一次。
+        """
+        for i in range(max(1, tries)):
+            if self._add_icon():
+                return True
+            if i + 1 < tries:
+                time.sleep(delay)
+        return False
+
     def _run(self, ready: threading.Event) -> None:
         try:
             u = ctypes.windll.user32
@@ -134,80 +335,35 @@ class Tray:
             shell = ctypes.windll.shell32
             hinst = k.GetModuleHandleW(None)
 
-            # ---- 明确声明参数/返回类型。
-            # 不设 argtypes 时 ctypes 按 c_int 传参，64 位下指针和高位 LRESULT
-            # 会被截断（DefWindowProcW 直接抛 OverflowError，消息循环跟着废掉）。
-            u.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
-            u.DefWindowProcW.restype = ctypes.c_longlong
+            if not _ensure_class():
+                self.last_error = "托盘窗口类注册失败"
+                ready.set()
+                return
+
+            # ---- 消息循环需要的 argtypes（窗口类的在 _ensure_class 里设过）
             u.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND,
                                       wt.UINT, wt.UINT]
             u.GetMessageW.restype = ctypes.c_int
             u.TranslateMessage.argtypes = [ctypes.POINTER(wt.MSG)]
             u.DispatchMessageW.argtypes = [ctypes.POINTER(wt.MSG)]
             u.DispatchMessageW.restype = ctypes.c_longlong
-            u.CreateWindowExW.restype = wt.HWND
-            u.CreateWindowExW.argtypes = [
-                wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD,
-                ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                wt.HWND, wt.HMENU, wt.HINSTANCE, ctypes.c_void_p]
-            u.DestroyWindow.argtypes = [wt.HWND]
             u.PostQuitMessage.argtypes = [ctypes.c_int]
             u.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
             u.SetForegroundWindow.argtypes = [wt.HWND]
             shell.Shell_NotifyIconW.argtypes = [wt.DWORD,
                                                 ctypes.POINTER(NOTIFYICONDATAW)]
             shell.Shell_NotifyIconW.restype = wt.BOOL
+            self._taskbar_msg = _TASKBAR_MSG
 
-            WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_longlong, wt.HWND, wt.UINT,
-                                         wt.WPARAM, wt.LPARAM)
-
-            def wndproc(hwnd, msg, wparam, lparam):
-                if msg == WM_TRAY:
-                    low = int(lparam) & 0xFFFF
-                    if low == WM_RBUTTONUP:
-                        self._post(self._show_menu)
-                    elif low == WM_LBUTTONDBLCLK:
-                        if self.on_show:
-                            self._post(self.on_show)
-                    return 0
-                if msg == WM_CLOSE:
-                    u.DestroyWindow(hwnd)
-                    return 0
-                if msg == WM_DESTROY:
-                    u.PostQuitMessage(0)
-                    return 0
-                return u.DefWindowProcW(hwnd, msg, wparam, lparam)
-
-            self._wndproc_ref = WNDPROC(wndproc)
-
-            class WNDCLASSW(ctypes.Structure):
-                _fields_ = [
-                    ("style", wt.UINT), ("lpfnWndProc", WNDPROC),
-                    ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
-                    ("hInstance", wt.HINSTANCE), ("hIcon", wt.HICON),
-                    ("hCursor", wt.HANDLE), ("hbrBackground", wt.HBRUSH),
-                    ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR),
-                ]
-
-            cls_name = "TerminalToolboxTrayWnd"
-            wc = WNDCLASSW()
-            wc.lpfnWndProc = self._wndproc_ref
-            wc.hInstance = hinst
-            wc.lpszClassName = cls_name
-            try:
-                u.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
-                u.RegisterClassW.restype = ctypes.c_ushort
-            except Exception:  # noqa: BLE001
-                pass
-            u.RegisterClassW(ctypes.byref(wc))
-
-            hwnd = u.CreateWindowExW(0, cls_name, cls_name, 0, 0, 0, 0, 0,
-                                     None, None, hinst, None)
+            hwnd = u.CreateWindowExW(0, _CLASS_NAME, _CLASS_NAME, 0,
+                                     0, 0, 0, 0, None, None, hinst, None)
             if not hwnd:
                 self.last_error = f"CreateWindowEx 失败 (err={k.GetLastError()})"
                 ready.set()
                 return
             self._hwnd = hwnd
+            # 窗口过程靠这张表找回实例（类只注册一次，不能靠闭包抓 self）
+            _TRAYS[int(hwnd)] = self
 
             # 图标：优先用程序自带的 .ico，退回落系统默认应用图标
             hicon = 0
@@ -228,16 +384,12 @@ class Tray:
                     hicon = 0
             self._icon = hicon
 
-            nid = self._make_nid(NIF_MESSAGE | NIF_ICON | NIF_TIP)
-            nid.uCallbackMessage = WM_TRAY
-            nid.hIcon = hicon
-            nid.szTip = self.title[:127]
-            ok = shell.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
-            if not ok:
+            if not self._add_icon():
+                # 开机自启时 explorer 可能还没完全就绪，NIM_ADD 会失败。
+                # 这里重试几次：都不成也**不拆窗口** —— 留着宿主窗口，
+                # 等 explorer 起来广播 TaskbarCreated 时还能补挂回来。
                 self.last_error = "Shell_NotifyIcon 失败"
-                u.DestroyWindow(hwnd)
-                ready.set()
-                return
+                self._readd_with_retry()
 
             self._running = True
             ready.set()
@@ -256,6 +408,7 @@ class Tray:
         finally:
             try:
                 if self._hwnd:
+                    _TRAYS.pop(int(self._hwnd), None)
                     nid = self._make_nid(0)
                     ctypes.windll.shell32.Shell_NotifyIconW(
                         NIM_DELETE, ctypes.byref(nid))
